@@ -1,0 +1,76 @@
+package com.ramia.desktop;
+
+import java.awt.*;
+import java.io.File;
+import java.net.URI;
+import java.util.Locale;
+import java.util.Map;
+
+/** Small shared capability contract. Adapters only accept named, allow-listed actions. */
+interface SystemActions {
+    String openApp(String app) throws Exception;
+    String openUrl(String value) throws Exception;
+    String showNotification(String title,String body);
+    String getSystemInfo();
+    String systemOperations(String section) throws Exception;
+    String fileOperations(File userSelectedFile) throws Exception;
+    void windowOperations(Window window,String operation);
+
+    static SystemActions current() {
+        String os=System.getProperty("os.name","").toLowerCase(Locale.ROOT);
+        if(os.contains("win")) return new WindowsSystemActions();
+        if(os.contains("mac")) return new MacOSSystemActions();
+        return new UnsupportedSystemActions();
+    }
+
+    static String https(String raw) {
+        if(raw==null||raw.length()>2048) throw new IllegalArgumentException("URL absente ou trop longue.");
+        URI u=URI.create(raw);
+        if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null) throw new IllegalArgumentException("Seules les URL HTTPS publiques sont autorisées.");
+        return u.toString();
+    }
+    static String appUrl(String app) {
+        return switch(app==null?"":app.toLowerCase(Locale.ROOT)) {
+            case "whatsapp" -> "https://web.whatsapp.com/";
+            case "instagram" -> "https://www.instagram.com/";
+            case "facebook" -> "https://www.facebook.com/";
+            case "tiktok" -> "https://www.tiktok.com/";
+            case "youtube" -> "https://www.youtube.com/";
+            case "google_maps" -> "https://maps.google.com/";
+            case "chrome" -> "https://www.google.com/chrome/";
+            default -> throw new IllegalArgumentException("Application non disponible dans la liste RAM IA.");
+        };
+    }
+}
+
+class UnsupportedSystemActions implements SystemActions {
+    public String openApp(String app)throws Exception{return "Lancement d’applications non pris en charge sur ce système.";}
+    public String openUrl(String value)throws Exception {if(!Desktop.isDesktopSupported()||!Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))throw new UnsupportedOperationException("Ouverture Web indisponible.");Desktop.getDesktop().browse(URI.create(SystemActions.https(value)));return "URL HTTPS ouverte dans le navigateur par défaut.";}
+    public String showNotification(String title,String body){
+        if(!SystemTray.isSupported())return "Les notifications système sont indisponibles dans cette session.";
+        try{SystemTray tray=SystemTray.getSystemTray();Image image=new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_ARGB);TrayIcon icon=new TrayIcon(image,"RAM IA");icon.setImageAutoSize(true);tray.add(icon);icon.displayMessage(title,body,TrayIcon.MessageType.INFO);new java.util.Timer(true).schedule(new java.util.TimerTask(){public void run(){tray.remove(icon);}},10000);return "Notification transmise au système.";}catch(Exception e){return "Le système a refusé la notification : "+e.getClass().getSimpleName();}
+    }
+    public String getSystemInfo(){return System.getProperty("os.name")+" "+System.getProperty("os.version")+" · "+System.getProperty("os.arch");}
+    public String systemOperations(String section)throws Exception{return "Réglages système non pris en charge sur ce système.";}
+    public String fileOperations(File file)throws Exception {if(file==null||!file.exists())throw new IllegalArgumentException("Fichier sélectionné introuvable.");if(!Desktop.isDesktopSupported())throw new UnsupportedOperationException("Ouverture de fichier indisponible.");Desktop.getDesktop().open(file);return "Fichier ouvert par le système.";}
+    public void windowOperations(Window window,String operation){if("minimize".equals(operation)&&window instanceof Frame f)f.setState(Frame.ICONIFIED);else if("restore".equals(operation)){window.setVisible(true);window.toFront();}}
+}
+
+final class WindowsSystemActions extends UnsupportedSystemActions {
+    public String openApp(String app)throws Exception {
+        String key=app==null?"":app.toLowerCase(Locale.ROOT);
+        String scheme=switch(key){case "whatsapp"->"whatsapp:";case "instagram"->"instagram:";case "facebook"->"fb:";case "tiktok"->"snssdk1233:";case "youtube"->"youtube:";case "google_maps"->"googlemaps:";default->null;};
+        if(scheme!=null&&Desktop.isDesktopSupported()){try{Desktop.getDesktop().browse(URI.create(scheme));return "Demande d’ouverture transmise à Windows pour "+key+". Termine l’action dans l’application.";}catch(Exception ignored){}}
+        return openUrl(SystemActions.appUrl(key));
+    }
+    public String systemOperations(String section)throws Exception {
+        String uri=switch(section==null?"":section.toLowerCase(Locale.ROOT)){case "wifi","network"->"ms-settings:network-status";case "bluetooth"->"ms-settings:bluetooth";case "display"->"ms-settings:display";case "sound"->"ms-settings:sound";case "notifications"->"ms-settings:notifications";case "location"->"ms-settings:privacy-location";case "main","settings"->"ms-settings:";default->throw new IllegalArgumentException("Page de paramètres Windows non autorisée.");};
+        new ProcessBuilder("cmd.exe","/c","start","",uri).start();return "Paramètres Windows ouverts. Vérifie et effectue le changement toi-même.";
+    }
+}
+
+final class MacOSSystemActions extends UnsupportedSystemActions {
+    private static final Map<String,String> APPS=Map.of("whatsapp","WhatsApp","instagram","Instagram","facebook","Facebook","tiktok","TikTok","youtube","YouTube","chrome","Google Chrome","google_maps","Google Maps");
+    public String openApp(String app)throws Exception {String key=app==null?"":app.toLowerCase(Locale.ROOT);String name=APPS.get(key);if(name==null)throw new IllegalArgumentException("Application non disponible dans la liste RAM IA.");Process p=new ProcessBuilder("open","-a",name).start();if(!p.waitFor(4,java.util.concurrent.TimeUnit.SECONDS))return "Demande d’ouverture transmise à macOS pour "+name+".";if(p.exitValue()!=0)return openUrl(SystemActions.appUrl(key));return "Application demandée à macOS : "+name+". Termine l’action dans cette application.";}
+    public String systemOperations(String section)throws Exception {if(!"main".equals(section)&&!"settings".equals(section))throw new IllegalArgumentException("Les réglages macOS détaillés nécessitent une autorisation dédiée non configurée.");new ProcessBuilder("open","-a","System Settings").start();return "Réglages Système ouverts. Vérifie et effectue le changement toi-même.";}
+}

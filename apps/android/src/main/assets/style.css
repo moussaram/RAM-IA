@@ -1,0 +1,41 @@
+/* Adaptation locale des règles visuelles intégrées au HTML de Claude. */
+* { box-sizing: border-box; }
+:root { color-scheme: dark; --ram-font: "RAM Terminal", monospace; --ram-green: #9bffb0; --ram-cyan: #69e7ff; --ram-red: #ff7184; font-family: var(--ram-font); }
+@font-face { font-family: "RAM Terminal"; src: url("fonts/ram_terminal.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #030712; color: var(--ram-green); }
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: max(16px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+button, input { font: inherit; }
+.topbar { width: 100%; max-width: 540px; min-height: 55px; display: flex; justify-content: center; align-items: center; position: relative; z-index: 2; padding-top: 3px; }
+.brand { display: inline-flex; align-items: baseline; justify-content: center; gap: 9px; margin: 0; white-space: nowrap; font-weight: 900; line-height: 1.2; text-transform: uppercase; }
+.brand-name { color: var(--ram-cyan); font-size: clamp(22px, 6vw, 29px); letter-spacing: 2px; text-shadow: 0 0 10px rgba(56,189,248,.45); }
+.brand-subtitle { color: var(--ram-green); font-size: clamp(14px, 4vw, 19px); font-weight: 400; text-transform: lowercase; }
+.menu-button { position: absolute; right: 0; top: 9px; width: 40px; height: 40px; padding: 11px 10px; display: flex; flex-direction: column; justify-content: space-around; border-radius: 50%; border: 1px solid rgba(56,189,248,.3); background: rgba(15,23,42,.65); }
+.menu-button span { height: 2px; width: 18px; border-radius: 2px; background: #9be8ff; box-shadow: 0 0 7px #38bdf8; }
+.main-stage { width: 100%; max-width: 540px; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.orb-container { position: relative; width: 100%; height: min(48vh, 420px); min-height: 220px; display: flex; align-items: center; justify-content: center; }
+#jarvisOrbCanvas { display: block; width: 100%; height: 100%; }
+.status { margin-top: -3px; color: var(--ram-green); text-align: center; font-size: 15px; font-weight: 400; letter-spacing: 1px; text-shadow: 0 0 8px rgba(94,255,143,.2); }
+.notice { min-height: 23px; max-width: 100%; margin-top: 9px; overflow: hidden; color: var(--ram-green); text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.response { width: 100%; max-height: 74px; overflow: auto; margin-top: 2px; padding: 5px 12px; color: var(--ram-green); text-align: center; font-size: 16px; line-height: 1.3; text-shadow: 0 0 7px rgba(94,255,143,.16); }
+.response .key { color: var(--ram-cyan); }
+.response .warning { color: var(--ram-red); }
+.response[data-typing="true"]::after { content: "▌"; color: var(--ram-cyan); animation: terminal-caret .8s steps(2, end) infinite; }
+.controls { width: 100%; max-width: 540px; display: flex; flex-direction: column; align-items: center; gap: 11px; padding-bottom: 2px; z-index: 2; }
+.spectrum { width: 100%; height: clamp(70px, 13vh, 112px); display: flex; align-items: end; justify-content: center; }
+#audioSpectrumCanvas { display: block; width: 100%; height: 100%; }
+.voice-bar { width: 100%; height: 58px; display: flex; align-items: center; gap: 7px; padding: 6px 7px 6px 17px; border: 1px solid rgba(56,189,248,.25); border-radius: 999px; background: rgba(15,23,42,.65); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 0 20px rgba(0,0,0,.8), inset 0 0 15px rgba(56,189,248,.1); transition: border-color .25s, box-shadow .25s; }
+.voice-bar:focus-within { border-color: rgba(168,85,247,.6); box-shadow: 0 0 25px rgba(168,85,247,.3), inset 0 0 20px rgba(168,85,247,.15); }
+#userInput { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; color: var(--ram-green); background: transparent; font-size: 16px; -webkit-user-select: text; user-select: text; }
+#userInput::placeholder { color: #79bb91; opacity: 1; }
+.send-button, .mic-button { flex: 0 0 43px; width: 43px; height: 43px; padding: 11px; display: grid; place-items: center; border-radius: 50%; color: white; cursor: pointer; }
+.send-button { border: 0; background: transparent; opacity: .78; }
+.send-button:active { transform: scale(.94); }
+.send-button svg { width: 21px; fill: #a5f3fc; filter: drop-shadow(0 0 4px #38bdf8); }
+.mic-button { border: 1px solid rgba(125,211,252,.4); background: radial-gradient(circle, rgba(56,189,248,.3) 0%, rgba(168,85,247,.3) 100%); box-shadow: 0 0 15px rgba(56,189,248,.5), inset 0 0 10px rgba(255,255,255,.2); transition: all .3s ease; }
+.mic-button svg { width: 21px; fill: none; stroke: #a5f3fc; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mic-button.listening { animation: pulse-mic 1.2s infinite alternate; background: radial-gradient(circle, rgba(236,72,153,.5) 0%, rgba(168,85,247,.5) 100%); box-shadow: 0 0 25px rgba(236,72,153,.8); }
+.mic-button.speaking { box-shadow: 0 0 25px rgba(56,189,248,.8); }
+.footer-meta { width: 100%; display: flex; justify-content: space-between; padding: 1px 4px 0; color: #79bb91; font-size: 12px; letter-spacing: 1px; }
+@keyframes pulse-mic { from { transform: scale(1); box-shadow: 0 0 15px rgba(236,72,153,.5); } to { transform: scale(1.1); box-shadow: 0 0 30px rgba(236,72,153,.9); } }
+@keyframes terminal-caret { to { opacity: 0; } }
+@media (max-height: 650px) { body { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(7px, env(safe-area-inset-bottom)); } .orb-container { height: 38vh; min-height: 150px; } .spectrum { height: 55px; } .controls { gap: 7px; } }

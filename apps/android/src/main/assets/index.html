@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#030712">
+  <title>RAM IA (Jarvis powered)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand" aria-label="RAM IA">
+      <span class="brand-name">RAM IA</span>
+      <span class="brand-subtitle">(Jarvis powered)</span>
+    </h1>
+    <button id="menuButton" class="menu-button" aria-label="Ouvrir le menu" title="Menu" type="button">
+      <span></span><span></span><span></span>
+    </button>
+  </header>
+
+  <main class="main-stage">
+    <div class="orb-container"><canvas id="jarvisOrbCanvas" aria-label="Animation RAM IA"></canvas></div>
+    <div class="status" id="statusLabel" aria-live="polite">PRÊT À VOUS ÉCOUTER</div>
+    <div class="notice" id="notice">Appuyez sur le micro et parlez naturellement.</div>
+    <div class="response" id="response" aria-live="polite" hidden></div>
+  </main>
+
+  <footer class="controls">
+    <div class="spectrum"><canvas id="audioSpectrumCanvas" aria-hidden="true"></canvas></div>
+    <div class="voice-bar">
+      <input id="userInput" type="text" autocomplete="off" placeholder="Parlez ou tapez une commande…" aria-label="Écrire une commande à RAM">
+      <button id="sendButton" class="send-button" aria-label="Envoyer" title="Envoyer" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.1 21 12 3.4 3.9l.1 6.3 12.6 1.8-12.6 1.8-.1 6.3Z"/></svg>
+      </button>
+      <button id="micButton" class="mic-button" aria-label="Activer la voix" title="Activer la voix" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M9 21.5h6"/></svg>
+      </button>
+    </div>
+    <div class="footer-meta"><span>ASSISTANT VOCAL</span><span id="quota"></span></div>
+  </footer>
+  <script src="ramia-animation.js"></script>
+</body>
+</html>

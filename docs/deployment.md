@@ -1,0 +1,21 @@
+# Déploiement — prérequis de release
+
+RAM IA n’est pas prêt à être déployé publiquement avec la configuration présente dans le dépôt.
+
+## Backend
+
+1. Choisir un hébergeur et une base de production (PostgreSQL recommandé avant le multi-utilisateur); définir une politique de migration, sauvegarde et restauration.
+2. Injecter via le gestionnaire de secrets `RAMIA_JWT_SECRET` (au moins 32 caractères aléatoires), `OPENAI_API_KEY`, SMTP et `RAMIA_PUBLIC_BASE_URL` HTTPS. SasPay exige en plus sa clé et son secret de signature webhook.
+3. Configurer précisément CORS ou un proxy `/api` same-origin, TLS, limites de débit, journalisation sans contenu sensible, supervision et alertes.
+4. Tester l’inscription/confirmation email, renouvellement/révocation de session, quotas, isolation des comptes, webhooks SasPay et restauration sur environnement de préproduction.
+
+Le backend actuel utilise SQLite; conserver un seul worker tant que ce choix est maintenu. Ne pas considérer `/health` comme test d’authentification OpenAI ou de paiement.
+
+## Clients et site
+
+- Android : définir `ramiaApiBaseUrl` en HTTPS, construire APK/AAB, signer avec une clé de release protégée, puis tester permissions, micro, notifications, liens de paiement et automatisations sur appareil.
+- Windows/macOS : les JAR et distributions Gradle ne sont pas des installateurs signés. Générer les paquets sur les OS cibles, signer (Authenticode / Developer ID), notariser macOS et tester sur machine propre.
+- Web : configurer le proxy HTTPS `/api`, CORS si cross-origin, domaine et en-têtes de sécurité. Les téléchargements restent absents tant que les artefacts signés ne sont pas publiés.
+- Fixer un numéro de version unique et fournir uniquement les artefacts construits depuis le commit/source validé. Ne pas afficher de bouton de téléchargement vers un fichier inexistant.
+
+Les services tiers, certificats et comptes de signature n’étaient pas accessibles dans l’audit local; aucun déploiement ni paiement réel n’a été tenté.
