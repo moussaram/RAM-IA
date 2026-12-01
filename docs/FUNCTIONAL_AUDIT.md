@@ -28,6 +28,7 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 | ID | Priorité | Élément | Correction | Validation |
 |---|---|---|---|---|
 | FIX-031 | Haute fonctionnalité / sécurité | Authentification Web | Ajout des connexions Google, GitHub et Apple, comptes OAuth liés à l’adresse e-mail vérifiée, codes d’échange à usage unique, stockage des identités et tests dédiés. | Code et tests ajoutés ; tests CI et configuration réelle des trois consoles OAuth encore à valider. |
+| FIX-032 | Haute fonctionnalité | Site Web / API | Correction de l’URL API par défaut : les pages du site utilisent maintenant les routes FastAPI sur la même origine, sans préfixe `/api`, tout en conservant la possibilité de configurer une origine ou un proxy différent. | Source et contrôles statiques CI ajoutés ; vérification sur le déploiement Render à effectuer. |
 
 ## Défauts fonctionnels confirmés à corriger
 
