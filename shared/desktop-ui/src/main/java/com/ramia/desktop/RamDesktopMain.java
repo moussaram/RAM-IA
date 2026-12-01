@@ -328,8 +328,8 @@ public final class RamDesktopMain {
     private void showSubscriptionPage(){
         JPanel page=pagePanel("Abonnement");JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);details.setLineWrap(true);details.setWrapStyleWord(true);page.add(new JScrollPane(details),BorderLayout.CENTER);
         JPanel checkout=new JPanel(new GridLayout(0,2,8,8));checkout.setOpaque(false);
-        JComboBox<String> method=new JComboBox<>(new String[]{"Mobile Money","Carte bancaire"});
-        JComboBox<String> country=new JComboBox<>(),network=new JComboBox<>();JTextField phone=new JTextField();JButton pay=button("Continuer vers le paiement"),verify=button("Vérifier le paiement"),open=button("Ouvrir SasPay");
+        JComboBox<String> method=new JComboBox<>(new String[]{"Mobile Money (23 000 XOF)","Carte bancaire (40 USD)"});
+        JComboBox<String> country=new JComboBox<>(),network=new JComboBox<>();JTextField phone=new JTextField();JButton pay=button("Continuer vers le paiement"),verify=button("Vérifier le paiement"),open=button("Ouvrir SasPay");pay.setEnabled(false);
         JLabel paymentStatus=new JLabel(" ");String[] pendingId={""},checkoutUrl={""};List<Map<String,Object>> countries=new ArrayList<>();
         checkout.add(labeled("Moyen de paiement",method));checkout.add(labeled("Téléphone de paiement",phone));checkout.add(labeled("Pays Mobile Money",country));checkout.add(labeled("Opérateur",network));
         JPanel paymentButtons=new JPanel(new FlowLayout(FlowLayout.LEFT));paymentButtons.setOpaque(false);paymentButtons.add(pay);paymentButtons.add(verify);paymentButtons.add(open);
@@ -340,10 +340,10 @@ public final class RamDesktopMain {
         java.util.function.Consumer<Map<String,Object>> renderPayment=result->{
             pendingId[0]=Objects.toString(result.get("id"),pendingId[0]);checkoutUrl[0]=Objects.toString(result.get("checkout_url"),"");
             String state=Objects.toString(result.get("status"),"UNKNOWN");boolean retry=Boolean.TRUE.equals(result.get("retry_required"));
-            paymentStatus.setText("Paiement "+(pendingId[0].isBlank()?"":pendingId[0])+" · "+state+(retry?" · relance disponible":""));
+            paymentStatus.setText("Paiement "+(pendingId[0].isBlank()?"":pendingId[0])+" · "+state+(retry?" · relance disponible — saisis les mêmes informations":""));
             open.setEnabled(!checkoutUrl[0].isBlank());verify.setEnabled(!pendingId[0].isBlank());
             if("SUCCESS".equals(state)||"FAILED".equals(state)||"CANCELLED".equals(state)||"EXPIRED".equals(state)){
-                pendingId[0]="";pay.setEnabled(true);pay.setText("Continuer vers le paiement");
+                pendingId[0]="";checkoutUrl[0]="";open.setEnabled(false);verify.setEnabled(false);pay.setEnabled(true);pay.setText("Continuer vers le paiement");
                 if("SUCCESS".equals(state)){paymentStatus.setText("Paiement confirmé. Abonnement PRO mis à jour.");refreshUsage();new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return DesktopApi.map("subscription",api.subscription(),"usage",api.usage());}protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();}
             }else if("PENDING".equals(state)){pay.setEnabled(retry);pay.setText(retry?"Relancer la création":"Paiement en cours");}
         };
