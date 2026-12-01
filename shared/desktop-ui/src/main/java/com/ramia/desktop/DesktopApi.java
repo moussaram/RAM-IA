@@ -34,6 +34,8 @@ final class DesktopApi {
     Map<String,Object> memories() throws Exception { return call("GET","/memories",null,true,true); }
     Map<String,Object> tasks() throws Exception { return call("GET","/agent/tasks",null,true,true); }
     Map<String,Object> automations() throws Exception { return call("GET","/automations",null,true,true); }
+    Map<String,Object> notifications() throws Exception { return call("GET","/notifications/inbox",null,true,true); }
+    Map<String,Object> acknowledgeNotification(String id) throws Exception { return call("POST","/notifications/"+enc(id)+"/ack",Map.of(),true,true); }
     Map<String,Object> createTask(String intent,Map<String,Object> plan,String risk) throws Exception { return call("POST","/agent/tasks",map("intent",intent,"plan",plan,"risk_level",risk),true,true); }
     Map<String,Object> confirmTask(String id,boolean confirmed) throws Exception { return call("POST","/agent/tasks/"+enc(id)+"/confirm",map("confirmed",confirmed),true,true); }
     Map<String,Object> logAction(String id,String action,String mechanism,String status,String detail) throws Exception { return call("POST","/agent/tasks/"+enc(id)+"/logs",map("action_type",action,"mechanism",mechanism,"status",status,"detail",detail),true,true); }
