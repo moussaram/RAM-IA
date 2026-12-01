@@ -94,6 +94,13 @@ def record_auth_attempt(action,subject,succeeded):
     with connect() as db:
         db.execute("INSERT INTO auth_attempts VALUES(?,?,?,?,?)",(uid(),hashed,action,int(succeeded),stamp))
         db.execute("DELETE FROM auth_attempts WHERE attempted_at<?",(stamp-30*86400,))
+def check_request_limit(action,subject,limit,window_seconds):
+    """Rate-limit all requests for an action, independently of success or failure."""
+    hashed=hash_subject(subject); cutoff=int(time.time())-window_seconds
+    with connect() as db:
+        count=db.execute("SELECT COUNT(*) AS n FROM auth_attempts WHERE subject_hash=? AND action=? AND attempted_at>=?",(hashed,action,cutoff)).fetchone()['n']
+    if count>=limit: raise HTTPException(429,"Trop de demandes. Réessayez plus tard.")
+    record_auth_attempt(action,subject,True)
 @app.post('/auth/register',status_code=201)
 def register(x:RegisterIn):
     if len(settings.jwt_secret)<32: raise HTTPException(503,"RAMIA_JWT_SECRET (32 caractères minimum) absent")
@@ -386,9 +393,7 @@ def append_browser_answer(user_id:str, content:str):
 
 @app.post('/agent/url/validate')
 async def validate_agent_url(x: URLCheckIn, u=Depends(user)):
-    check_auth_limit('url_validation',u["id"],30,300)
-    record_auth_attempt('url_validation',u["id"],False)
-    if not await browser_agent._public_https(x.url):
+    check_request_limit('url_validation',u["id"],30,300)        if not await browser_agent._public_https(x.url):
         raise HTTPException(422,"Seules les URL HTTPS publiques sont autorisées.")
     return {"valid":True}
 
@@ -975,9 +980,7 @@ def definitive_saspay_rejection(error_text: str) -> bool:
 
 @app.post('/payments/init', status_code=201)
 async def checkout(x: CheckoutIn, u=Depends(user)):
-    check_auth_limit('payment_create',u["id"],5,3600)
-    record_auth_attempt('payment_create',u["id"],False)
-    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+    check_request_limit('payment_create',u["id"],5,3600)        if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503, "SasPay n’est pas configuré côté serveur")
     if x.method == "momo":
         if not x.country_code or not x.network:
@@ -1060,9 +1063,7 @@ def pending_subscription_payment(u=Depends(user)):
 
 @app.get('/subscription/payments/{payment_id}')
 async def subscription_payment_status(payment_id: str, u=Depends(user)):
-    check_auth_limit('payment_status',u["id"],30,300)
-    record_auth_attempt('payment_status',u["id"],False)
-    with connect() as db:
+    check_request_limit('payment_status',u["id"],30,300)        with connect() as db:
         payment = db.execute("SELECT id FROM payments WHERE id=? AND user_id=?", (payment_id,u["id"])).fetchone()
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
@@ -1072,9 +1073,7 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
 
 @app.post('/subscription/payments/{payment_id}/retry', status_code=202)
 async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(user)):
-    check_auth_limit('payment_retry',u["id"],5,900)
-    record_auth_attempt('payment_retry',u["id"],False)
-    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+    check_request_limit('payment_retry',u["id"],5,900)        if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503,"SasPay n’est pas configuré côté serveur")
     if not settings.public_base_url.startswith("https://"):
         raise HTTPException(503,"Configurez RAMIA_PUBLIC_BASE_URL en HTTPS pour le retour SasPay")
