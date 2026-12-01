@@ -1,27 +1,37 @@
 # État de parité par plateforme
 
-Référence : client Android. Les statuts décrivent le code présent, pas une promesse de parité ni une validation sur chaque OS.
+Mise à jour : 1er décembre 2026. Les statuts décrivent le code présent sur la branche de développement, pas une validation sur chaque appareil ou système.
 
-- [✓] vérifié sur la plateforme concernée.
-- [~] socle présent, adaptation ou validation restante.
+- [✓] vérifié par un test automatisé ou sur la plateforme concernée.
+- [~] fonction présente dans le code, avec adaptation ou validation réelle restante.
 - [!] capacité limitée par le système.
 - [ ] non implémenté.
 
 | Domaine | Android | Windows | macOS | Linux | Web |
 |---|---:|---:|---:|---:|---:|
-| Client RAM IA / identité Jarvis | [✓] | [~] | [~] | [~] client partagé ajouté | [~] |
-| Assistant texte et agent backend | [~] | [~] | [~] | [~] API commune | [~] |
-| Historique, tâches et mémoires | [~] | [~] | [~] | [~] écrans desktop partagés | [~] |
-| Vision et Web Agent avec confirmation | [~] | [~] | [~] | [~] parcours desktop partagé | [~] |
-| Actions locales autorisées | [~] Android intents | [~] Windows allowlist | [~] Launch Services | [~] xdg-open, GNOME/KDE, notify-send | [!] navigateur limité |
-| Capture micro et transcription | [✓] | [ ] | [ ] | [ ] | [ ] |
-| Synthèse vocale et interruption | [✓] | [ ] | [ ] | [ ] | [ ] |
-| Notifications natives | [~] | [~] à vérifier | [~] à vérifier | [~] notify-send si disponible | [~] permission navigateur |
-| Automatisations locales persistantes | [~] | [ ] | [ ] | [ ] | [!] navigateur limité |
-| Paquets installables | [~] APK à valider | [~] MSI/EXE à produire | [~] APP/DMG à produire | [~] AppImage/DEB/RPM à produire | [~] site Web |
+| Interface Jarvis / assistant texte | [~] | [~] client partagé | [~] client partagé | [~] client partagé | [~] |
+| Historique, tâches et mémoires | [~] | [~] | [~] | [~] | [~] |
+| Vision avec consentement | [~] | [~] | [~] | [~] | [~] |
+| Web Agent et confirmations | [~] | [~] | [~] | [~] | [~] |
+| Actions locales autorisées | [~] Android intents/accessibilité ponctuelle | [~] Windows allowlist | [~] Launch Services | [~] xdg-open, GNOME/KDE, notify-send | [!] navigateur limité |
+| Dictée vocale | [~] SpeechRecognizer Android | [ ] | [ ] | [ ] | [~] Web Speech API si supportée |
+| Lecture vocale | [~] TextToSpeech Android | [ ] | [ ] | [ ] | [~] speechSynthesis si supportée |
+| Notifications / rappels | [~] WorkManager, vérification toutes les 15 min | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte |
+| Automatisations | [~] rappels quotidiens côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur |
+| Paquets installables | [~] APK à valider | [~] MSI/EXE à produire | [~] APP/DMG à produire | [~] DEB/RPM/app-image à produire | [~] site Web |
+
+## Portée réelle des automatisations
+
+L’interface permet maintenant de créer et gérer des rappels planifiés. Le moteur serveur prend en charge l’action `notification.remind` avec déclencheurs ONCE, DELAY, DAILY, WEEKLY et MONTHLY. Cette fonction requiert un plan Ultra ou Agent et un worker backend actif. Ce n’est pas encore un moteur général d’automatisations multi-étapes, d’intégrations arbitraires ou de contrôle permanent des appareils.
+
+Sur Android, les rappels quotidiens sont créés via le serveur. WorkManager vérifie la boîte persistante et affiche une notification locale, avec permission Android. Sur Web et desktop, la boîte est actualisée lorsque sa page est ouverte ; aucune notification push Web ou desktop n’est revendiquée.
+
+## Voix
+
+Android utilise les services vocaux du système. Le Web utilise SpeechRecognition et speechSynthesis lorsque le navigateur les expose ; le texte reste disponible en cas d’absence de support. Les clients Windows, macOS et Linux n’ont pas encore de capture micro ni de lecture vocale intégrée. La parité vocale desktop reste donc incomplète.
 
 ## Linux : portée du premier incrément
 
-Le client Linux réutilise shared/desktop-ui, le compte, l’API, le moteur Agent et les confirmations desktop. Les actions locales sont limitées à une liste autorisée. xdg-open ouvre uniquement des URL HTTPS validées; les panneaux GNOME/KDE sont lancés par arguments explicites; notify-send est facultatif. Aucun shell arbitraire, installation de paquet, lecture globale d’écran ou modification silencieuse de paramètres n’est exposé.
+Le client Linux réutilise shared/desktop-ui, le compte, l’API, le moteur Agent et les confirmations desktop. Les actions locales sont limitées à une liste autorisée. xdg-open ouvre des URL HTTPS validées ; les panneaux GNOME/KDE sont lancés par arguments explicites ; notify-send est facultatif. Aucun shell arbitraire, installation de paquet, lecture globale d’écran ou modification silencieuse de paramètres n’est exposé.
 
-La voix native, le barge-in, les notifications persistantes et les automatisations locales restent à implémenter. Le statut Linux est partiel tant que le build CI et les tests sur distributions réelles ne sont pas réussis.
+Les compilations Android, Windows, macOS et Linux sont suspendues pendant l’audit fonctionnel. Elles ne seront réactivées qu’après clôture des corrections et des vérifications de code. Les paquets et tests sur appareils/distributions réels restent à faire.
