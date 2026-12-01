@@ -27,6 +27,18 @@ def startup(): initialize()
 async def shutdown(): await browser_agent.close()
 @app.get('/health')
 def health(): return {"status":"ok","ai":"openai" if settings.openai_api_key else "unconfigured","payments":"saspay" if settings.saspay_api_key and settings.saspay_webhook_secret else "unconfigured"}
+
+@app.get('/')
+def root():
+    """Public API landing endpoint; keeps the service root from returning a 404."""
+    return {
+        "name": "RAM IA API",
+        "status": "online",
+        "version": app.version,
+        "health": "/health",
+        "documentation": "/docs",
+        "openapi": "/openapi.json",
+    }
 def user(c:HTTPAuthorizationCredentials|None=Depends(auth)):
     if not c: raise HTTPException(401,"Authentification requise")
     try: claims=decode_access(c.credentials)
