@@ -101,7 +101,7 @@ final class LinuxSystemActions extends UnsupportedSystemActions {
 final class WindowsSystemActions extends UnsupportedSystemActions {
     public String speak(String raw)throws Exception {
         String text=raw==null?"":raw.strip();if(text.isEmpty())return "Aucun texte à lire.";if(text.length()>4000)text=text.substring(0,4000);
-        String script="$text = [Console]::In.ReadToEnd(); Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak($text); $s.Dispose()";
+        String script="[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $text = [Console]::In.ReadToEnd(); Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::NotSet,[System.Speech.Synthesis.VoiceAge]::NotSet,0,[System.Globalization.CultureInfo]::GetCultureInfo('fr-FR')) } catch {}; $s.Speak($text); $s.Dispose()";
         Process process=new ProcessBuilder("powershell.exe","-NoProfile","-NonInteractive","-Command",script).start();
         try(java.io.OutputStream input=process.getOutputStream()){input.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new UnsupportedOperationException("La synthèse vocale Windows a dépassé le délai autorisé.");}
