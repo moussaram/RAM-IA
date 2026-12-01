@@ -170,8 +170,8 @@
     function showResult(result){
       paymentStatus.textContent='Paiement '+result.id+' · état : '+result.status+(result.retry_required?' · relance nécessaire':'');
       checkoutLink.hidden=!result.checkout_url;checkoutLink.href=result.checkout_url||'#';checkoutLink.textContent=result.checkout_url?'Ouvrir la page sécurisée SasPay':'';
-      if(result.status==='SUCCESS'){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;paymentStatus.textContent='Paiement confirmé par SasPay. Ton abonnement PRO est actif.';request('/subscription').then(value=>{summary.textContent='Abonnement mis à jour\\n'+JSON.stringify(value,null,2);}).catch(()=>{});}
-      else if(['FAILED','CANCELLED','EXPIRED'].includes(result.status)){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;paymentStatus.textContent='Paiement '+result.status.toLowerCase()+'. Tu peux créer une nouvelle demande.';}
+      if(result.status==='SUCCESS'){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;submit.textContent='Continuer vers le paiement';checkButton.hidden=true;paymentStatus.textContent='Paiement confirmé par SasPay. Ton abonnement PRO est actif.';request('/subscription').then(value=>{summary.textContent='Abonnement mis à jour\\n'+JSON.stringify(value,null,2);}).catch(()=>{});}
+      else if(['FAILED','CANCELLED','EXPIRED'].includes(result.status)){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;submit.textContent='Continuer vers le paiement';checkButton.hidden=true;paymentStatus.textContent='Paiement '+result.status.toLowerCase()+'. Tu peux créer une nouvelle demande.';}
       else if(result.status==='PENDING'&&!result.retry_required){submit.disabled=true;checkButton.hidden=false;submit.textContent='Paiement déjà en cours';}
       else if(result.retry_required){submit.disabled=false;submit.textContent='Relancer la création du paiement';checkButton.hidden=true;}
     }
@@ -187,7 +187,7 @@
         if(pendingId){
           const current=await request('/subscription/payments/'+encodeURIComponent(pendingId));
           if(current.status==='PENDING'&&current.retry_required)result=await request('/subscription/payments/'+encodeURIComponent(pendingId)+'/retry',jsonBody(payload));
-          else if(current.status==='PENDING'){showResult(current);return;}
+          else if(current.status==='PENDING'||current.status==='SUCCESS'){showResult(current);return;}
           else{sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';result=await request('/payments/init',jsonBody(payload));}
         }else result=await request('/payments/init',jsonBody(payload));
         pendingId=result.id||pendingId;if(pendingId)sessionStorage.setItem('ramia_pending_payment_id',pendingId);
