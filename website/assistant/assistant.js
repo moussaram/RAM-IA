@@ -8,17 +8,34 @@
   const forgotToggle=document.querySelector('#forgot-password-toggle'),forgotForm=document.querySelector('#forgot-password-form'),resetForm=document.querySelector('#reset-password-form');
   const loginStatus=document.querySelector('#login-status'),status=document.querySelector('#app-status'),content=document.querySelector('#page-content'),title=document.querySelector('#page-title'),quota=document.querySelector('#quota');
   let access=sessionStorage.getItem('ramia_access_token')||'',refresh=sessionStorage.getItem('ramia_refresh_token')||'',activePage='chat',activeConversationId=sessionStorage.getItem('ramia_active_conversation_id')||'';
-  let activeRecognition=null,notificationLoading=false;
+  let activeRecognition=null,activeRecorder=null,activeRecorderCancel=null,notificationLoading=false;
+  function cancelActiveRecorder(){if(activeRecorderCancel)activeRecorderCancel();}
   const escText=x=>String(x??'');
-  async function request(path,opts={},retry=true){const headers=new Headers(opts.headers||{});headers.set('Accept','application/json');if(opts.body)headers.set('Content-Type','application/json');if(access)headers.set('Authorization',`Bearer ${access}`);let response;try{response=await fetch(apiBase+path,{...opts,headers});}catch{throw Error('Impossible de joindre le backend RAM IA. Vérifie son URL et sa disponibilité.');}
+  async function request(path,opts={},retry=true){const headers=new Headers(opts.headers||{});headers.set('Accept','application/json');if(opts.body&&!(typeof FormData!=='undefined'&&opts.body instanceof FormData))headers.set('Content-Type','application/json');if(access)headers.set('Authorization',`Bearer ${access}`);let response;try{response=await fetch(apiBase+path,{...opts,headers});}catch{throw Error('Impossible de joindre le backend RAM IA. Vérifie son URL et sa disponibilité.');}
     if(response.status===401&&refresh&&retry){const r=await fetch(apiBase+'/auth/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:refresh})}).catch(()=>null);const renewed=r&&await r.json().catch(()=>({}));if(!r?.ok||!renewed?.access_token){clearSession();throw Error('Session expirée. Reconnecte-toi.');}access=renewed.access_token;refresh=renewed.refresh_token;sessionStorage.setItem('ramia_access_token',access);sessionStorage.setItem('ramia_refresh_token',refresh);return request(path,opts,false);}
     const raw=await response.text();let data={};if(raw)try{data=JSON.parse(raw)}catch{data={detail:raw};}if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'La demande RAM IA a échoué.');return data;
   }
-  function clearSession(){if(activeRecognition){activeRecognition.stop();activeRecognition=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();access='';refresh='';activeConversationId='';activePage='';sessionStorage.removeItem('ramia_access_token');sessionStorage.removeItem('ramia_refresh_token');sessionStorage.removeItem('ramia_active_conversation_id');loginView.hidden=false;appView.hidden=true;}
+  function clearSession(){if(activeRecognition){activeRecognition.stop();activeRecognition=null;}cancelActiveRecorder();if('speechSynthesis' in window)window.speechSynthesis.cancel();access='';refresh='';activeConversationId='';activePage='';sessionStorage.removeItem('ramia_access_token');sessionStorage.removeItem('ramia_refresh_token');sessionStorage.removeItem('ramia_active_conversation_id');loginView.hidden=false;appView.hidden=true;}
   function setStatus(text,error=false){status.textContent=text||'';status.className='status'+(error?' error':'');}
   function jsonBody(value){return {method:'POST',body:JSON.stringify(value)};}
   function rows(data){return Array.isArray(data)?data:(Array.isArray(data.items)?data.items:[]);}
   function bubble(who,text){const el=document.createElement('article');el.className='bubble '+(who==='TOI'?'user':'assistant');const label=document.createElement('span');label.className='speaker';label.textContent=who;el.append(label,document.createTextNode(escText(text)));return el;}
+  async function encodeBrowserAudioAsWav(blob){
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)throw Error('Ce navigateur ne peut pas convertir la capture audio en WAV.');
+    const context=new AudioContextClass();
+    try{
+      const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+      const source=decoded.getChannelData(0),sourceRate=decoded.sampleRate,targetRate=16000;
+      const outputLength=Math.floor(source.length*targetRate/sourceRate),pcm=new Float32Array(outputLength),ratio=sourceRate/targetRate;
+      for(let i=0;i<outputLength;i++){const start=Math.floor(i*ratio),end=Math.min(source.length,Math.max(start+1,Math.floor((i+1)*ratio)));let sum=0;for(let j=start;j<end;j++)sum+=source[j];pcm[i]=sum/Math.max(1,end-start);}
+      const dataSize=pcm.length*2,buffer=new ArrayBuffer(44+dataSize),view=new DataView(buffer);
+      const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+      write(0,'RIFF');view.setUint32(4,36+dataSize,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,targetRate,true);view.setUint32(28,targetRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,dataSize,true);
+      for(let i=0;i<pcm.length;i++){const sample=Math.max(-1,Math.min(1,pcm[i]));view.setInt16(44+i*2,sample<0?sample*0x8000:sample*0x7fff,true);}
+      return new Blob([buffer],{type:'audio/wav'});
+    }finally{await context.close().catch(()=>{});}
+  }
   function speakAnswer(text,visual){if(!voiceEnabled||!('speechSynthesis' in window)){visual.classList.remove('speaking');return;}window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='fr-FR';utterance.onend=()=>visual.classList.remove('speaking');utterance.onerror=()=>visual.classList.remove('speaking');window.speechSynthesis.speak(utterance);}
   let voiceEnabled=false;
   async function login(email,password){const tokens=await request('/auth/login',jsonBody({email,password}),false);access=tokens.access_token;refresh=tokens.refresh_token;sessionStorage.setItem('ramia_access_token',access);sessionStorage.setItem('ramia_refresh_token',refresh);await showApp();}
@@ -27,10 +44,10 @@
   forgotForm.addEventListener('submit',async e=>{e.preventDefault();const email=forgotForm.elements.email.value.trim();loginStatus.className='status';loginStatus.textContent='Demande en cours…';try{await request('/auth/forgot-password',jsonBody({email}),false);resetForm.elements.email.value=email;resetForm.hidden=false;loginStatus.textContent='Si un compte vérifié correspond à cette adresse et si l’e-mail est disponible, un code sera envoyé. Il expire dans 15 minutes.';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
   resetForm.addEventListener('submit',async e=>{e.preventDefault();loginStatus.className='status';loginStatus.textContent='Réinitialisation…';try{await request('/auth/reset-password',jsonBody({email:resetForm.elements.email.value.trim(),code:resetForm.elements.code.value.trim(),new_password:resetForm.elements.new_password.value}),false);loginForm.elements.email.value=resetForm.elements.email.value.trim();loginForm.elements.password.value='';resetForm.reset();resetForm.hidden=true;forgotForm.hidden=true;loginStatus.textContent='Mot de passe modifié. Tu peux maintenant te connecter.';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
 
-  document.querySelector('#logout').addEventListener('click',async()=>{if(activeRecognition){activeRecognition.stop();activeRecognition=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();try{await request('/auth/logout',jsonBody({}));}catch{}clearSession();});
+  document.querySelector('#logout').addEventListener('click',async()=>{if(activeRecognition){activeRecognition.stop();activeRecognition=null;}cancelActiveRecorder();if('speechSynthesis' in window)window.speechSynthesis.cancel();try{await request('/auth/logout',jsonBody({}));}catch{}clearSession();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
   async function showApp(){loginView.hidden=true;appView.hidden=false;try{const me=await request('/me');document.querySelector('#account-label').textContent=me.name||me.email||'Compte RAM IA';}catch(e){setStatus(e.message,true);}await navigate('chat');}
-  async function navigate(page){if(page!=='chat'&&activeRecognition){activeRecognition.stop();activeRecognition=null;}if(page!=='chat'&&'speechSynthesis' in window)window.speechSynthesis.cancel();activePage=page;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));const names={chat:'Assistant',history:'Historique',tasks:'Tâches',automations:'Automatisations',notifications:'Notifications',memories:'Mémoires',vision:'Vision',web:'Web Agent',subscription:'Abonnement',profile:'Profil'};title.textContent=names[page]||'RAM IA';setStatus('');content.replaceChildren();try{if(page==='chat')renderChat();else if(page==='history')await renderHistory();else if(page==='tasks')await renderTasks();else if(page==='automations')await renderAutomations();else if(page==='notifications')await renderNotifications();else if(page==='memories')await renderMemories();else if(page==='vision')renderVision();else if(page==='web')renderWeb();else if(page==='subscription')await renderSubscription();else if(page==='profile')await renderProfile();}catch(e){setStatus(e.message,true);}}
+  async function navigate(page){if(page!=='chat'&&activeRecognition){activeRecognition.stop();activeRecognition=null;}if(page!=='chat')cancelActiveRecorder();if(page!=='chat'&&'speechSynthesis' in window)window.speechSynthesis.cancel();activePage=page;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));const names={chat:'Assistant',history:'Historique',tasks:'Tâches',automations:'Automatisations',notifications:'Notifications',memories:'Mémoires',vision:'Vision',web:'Web Agent',subscription:'Abonnement',profile:'Profil'};title.textContent=names[page]||'RAM IA';setStatus('');content.replaceChildren();try{if(page==='chat')renderChat();else if(page==='history')await renderHistory();else if(page==='tasks')await renderTasks();else if(page==='automations')await renderAutomations();else if(page==='notifications')await renderNotifications();else if(page==='memories')await renderMemories();else if(page==='vision')renderVision();else if(page==='web')renderWeb();else if(page==='subscription')await renderSubscription();else if(page==='profile')await renderProfile();}catch(e){setStatus(e.message,true);}}
   async function renderChat(){
     const visual=document.createElement('section');visual.className='jarvis-visual';visual.setAttribute('aria-label','Interface vocale Jarvis RAM IA');
     visual.innerHTML='<div class="jarvis-orb"><div class="jarvis-core"><svg class="jarvis-wave" viewBox="0 0 520 150" role="img" aria-label="Onde sonore animée"><path d="M0 75 C70 75 85 75 120 72 S170 8 195 15 S225 135 255 110 S300 35 330 42 S380 92 420 78 S475 75 520 75"/><path d="M0 75 C70 75 95 77 125 75 S172 25 195 28 S225 118 255 98 S300 48 330 50 S380 85 420 77 S475 75 520 75"/><path d="M0 75 C70 75 95 73 125 76 S172 42 195 40 S225 102 255 88 S300 60 330 59 S380 80 420 76 S475 75 520 75"/></svg><p>Bonjour, comment puis-je vous aider ?</p></div></div><span class="jarvis-caption">RAM IA · ASSISTANT INTELLIGENT</span>';
@@ -45,21 +62,59 @@
     const send=document.createElement('button');send.className='primary';send.type='submit';send.textContent='Envoyer';
     const voiceButton=document.createElement('button');voiceButton.className='secondary';voiceButton.type='button';voiceButton.textContent='Parler';voiceButton.setAttribute('aria-label','Dicter un message à RAM IA');
     const voiceToggle=document.createElement('button');voiceToggle.className='secondary';voiceToggle.type='button';voiceToggle.textContent='Voix RAM : désactivée';voiceToggle.setAttribute('aria-pressed','false');
-    let recognition=null;
-    voiceButton.addEventListener('click',()=>{
-      const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-      if(recognition){recognition.stop();return;}
-      if(!Recognition){setStatus('La dictée vocale n’est pas prise en charge par ce navigateur. Tu peux continuer en mode texte.',true);return;}
+    let recognition=null,recorder=null;
+    async function startBrowserRecorder(){
       if(sessionStorage.getItem('ramia_voice_consent')!=='yes'){
-        if(!window.confirm('Autoriser le navigateur à utiliser le microphone pour dicter tes messages ? La reconnaissance vocale peut être traitée par le service vocal du navigateur.'))return;
+        if(!window.confirm('Autoriser le microphone ? L’enregistrement sera envoyé au backend RAM IA puis au fournisseur de transcription. RAM IA ne conserve pas le fichier audio.'))return;
         sessionStorage.setItem('ramia_voice_consent','yes');
       }
-      const engine=new Recognition();recognition=engine;activeRecognition=engine;engine.lang='fr-FR';engine.interimResults=false;engine.maxAlternatives=1;
-      engine.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute…');};
-      engine.onresult=event=>{const transcript=event.results?.[0]?.[0]?.transcript?.trim();if(transcript){input.value=transcript;form.requestSubmit();}};
-      engine.onerror=event=>{visual.classList.remove('listening');setStatus(event.error==='not-allowed'?'Accès au microphone refusé. Autorise-le dans le navigateur.':'La dictée vocale a échoué. Réessaie ou utilise le texte.',true);};
-      engine.onend=()=>{recognition=null;if(activeRecognition===engine)activeRecognition=null;visual.classList.remove('listening');voiceButton.textContent='Parler';};
-      try{engine.start();}catch(error){recognition=null;voiceButton.textContent='Parler';setStatus('Impossible de démarrer le microphone.',true);}
+      if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setStatus('Ce navigateur ne permet pas l’enregistrement vocal. Utilise le texte.',true);return;}
+      let stream;
+      try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});}
+      catch(error){setStatus('Accès au microphone refusé ou indisponible.',true);return;}
+      const mimeCandidates=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'];
+      const mimeType=mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
+      const chunks=[];let cancelled=false;let timer=null;
+      try{recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);}catch(error){stream.getTracks().forEach(track=>track.stop());setStatus('Impossible de démarrer l’enregistrement audio.',true);return;}
+      const current=recorder;activeRecorder=current;
+      activeRecorderCancel=()=>{cancelled=true;if(timer)clearTimeout(timer);if(current.state==='recording')current.stop();};
+      current.ondataavailable=event=>{if(event.data&&event.data.size)chunks.push(event.data);};
+      current.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute… clique sur Arrêter lorsque tu as terminé.');};
+      current.onerror=()=>setStatus('La capture audio a échoué. Réessaie ou utilise le texte.',true);
+      current.onstop=async()=>{
+        if(timer)clearTimeout(timer);visual.classList.remove('listening');
+        if(cancelled){stream.getTracks().forEach(track=>track.stop());if(activeRecorder===current)activeRecorder=null;if(activeRecorderCancel)activeRecorderCancel=null;recorder=null;voiceButton.textContent='Parler';return;}
+        visual.classList.add('thinking');voiceButton.textContent='Transcription…';setStatus('Conversion et transcription de ta voix…');
+        try{
+          const wav=await encodeBrowserAudioAsWav(new Blob(chunks,{type:current.mimeType||'audio/webm'}));
+          if(wav.size>8*1024*1024)throw Error('La capture dépasse la limite de 8 Mo. Enregistre un message plus court.');
+          const formData=new FormData();formData.append('audio',wav,'ramia-capture.wav');
+          const result=await request('/voice/transcribe',{method:'POST',body:formData});
+          const transcript=String(result.text||'').trim();
+          if(!transcript)throw Error('Aucune parole claire détectée. Réessaie.');
+          input.value=transcript;input.focus();setStatus('Transcription prête. Relis-la puis appuie sur Envoyer.');
+        }catch(error){setStatus(error.message||'La transcription a échoué.',true);}
+        finally{visual.classList.remove('thinking');stream.getTracks().forEach(track=>track.stop());if(activeRecorder===current)activeRecorder=null;if(activeRecorderCancel)activeRecorderCancel=null;recorder=null;voiceButton.textContent='Parler';}
+      };
+      try{current.start();timer=setTimeout(()=>{if(current.state==='recording'){setStatus('Durée maximale atteinte. Transcription en cours.');current.stop();}},60000);}
+      catch(error){stream.getTracks().forEach(track=>track.stop());activeRecorder=null;activeRecorderCancel=null;recorder=null;voiceButton.textContent='Parler';setStatus('Impossible de démarrer le microphone.',true);}
+    }
+    voiceButton.addEventListener('click',async()=>{
+      const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(recognition){recognition.stop();return;}
+      if(recorder&&recorder.state==='recording'){recorder.stop();return;}
+      if(Recognition){
+        if(sessionStorage.getItem('ramia_voice_consent')!=='yes'){
+          if(!window.confirm('Autoriser le navigateur à utiliser le microphone pour dicter tes messages ? La reconnaissance vocale peut être traitée par le service vocal du navigateur.'))return;
+          sessionStorage.setItem('ramia_voice_consent','yes');
+        }
+        const engine=new Recognition();recognition=engine;activeRecognition=engine;engine.lang='fr-FR';engine.interimResults=false;engine.maxAlternatives=1;
+        engine.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute…');};
+        engine.onresult=event=>{const transcript=event.results?.[0]?.[0]?.transcript?.trim();if(transcript){input.value=transcript;setStatus('Transcription prête. Relis-la puis appuie sur Envoyer.');input.focus();}};
+        engine.onerror=event=>{visual.classList.remove('listening');setStatus(event.error==='not-allowed'?'Accès au microphone refusé. Autorise-le dans le navigateur.':'La dictée vocale a échoué. Réessaie ou utilise le texte.',true);};
+        engine.onend=()=>{recognition=null;if(activeRecognition===engine)activeRecognition=null;visual.classList.remove('listening');voiceButton.textContent='Parler';};
+        try{engine.start();}catch(error){recognition=null;voiceButton.textContent='Parler';setStatus('Impossible de démarrer le microphone.',true);}
+      }else await startBrowserRecorder();
     });
     voiceToggle.addEventListener('click',()=>{
       voiceEnabled=!voiceEnabled;
