@@ -76,9 +76,9 @@ final class LinuxSystemActions extends UnsupportedSystemActions {
     public String openUrl(String raw)throws Exception { String url=SystemActions.https(raw); if(available("xdg-open")) launch("xdg-open",url); else return super.openUrl(url); return "URL HTTPS transmise au navigateur Linux par défaut."; }
     public String speak(String raw)throws Exception {
         String text=raw==null?"":raw.strip();if(text.isEmpty())return "Aucun texte à lire.";if(text.length()>4000)text=text.substring(0,4000);
-        String[] command=available("espeak-ng")?new String[]{"/usr/bin/espeak-ng","-v","fr",text}:
-            available("espeak")?new String[]{"/usr/bin/espeak","-v","fr",text}:
-            available("spd-say")?new String[]{"/usr/bin/spd-say","-l","fr",text}:null;
+        String[] command=available("espeak-ng")?new String[]{"espeak-ng","-v","fr",text}:
+            available("espeak")?new String[]{"espeak","-v","fr",text}:
+            available("spd-say")?new String[]{"spd-say","-l","fr",text}:null;
         if(command==null)throw new UnsupportedOperationException("Installe espeak-ng, espeak ou speech-dispatcher pour activer la voix Linux.");
         Process process=new ProcessBuilder(command).redirectErrorStream(true).start();
         if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new UnsupportedOperationException("La synthèse vocale Linux a dépassé le délai autorisé.");}
