@@ -81,7 +81,11 @@ async def authorize_redirect(client, request: Request, redirect_uri: str, provid
 async def verified_identity(client, request: Request, provider: str, token: dict) -> dict:
     if provider in ("google", "apple"):
         try:
-            claims = await client.parse_id_token(request, token)
+            # Authlib validates OIDC id_tokens during authorize_access_token
+            # and exposes the verified claims as token["userinfo"].
+            claims = token.get("userinfo")
+            if not claims:
+                claims = await client.parse_id_token(request, token)
         except Exception as exc:
             raise HTTPException(401, "La vérification du compte fournisseur a échoué.") from exc
         verified = claims.get("email_verified") in (True, "true", "True", 1)
