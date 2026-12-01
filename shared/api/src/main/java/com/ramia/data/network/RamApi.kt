@@ -140,6 +140,13 @@ class RamApi(baseUrl: String, private val vault: SessionTokenStore) {
         }
     )
     suspend fun subscriptionPaymentStatus(paymentId: String) = call("GET", "/subscription/payments/$paymentId")
+    suspend fun pendingSubscriptionPayment() = call("GET", "/subscription/payments/pending")
+    suspend fun retrySubscriptionCheckout(paymentId: String, method: String, phone: String, countryCode: String? = null, network: String? = null) = call(
+        "POST", "/subscription/payments/$paymentId/retry", JSONObject().put("method",method).put("phone",phone).apply {
+            countryCode?.let { put("country_code",it) }
+            network?.let { put("network",it) }
+        }
+    )
     suspend fun createTask(intent: String, plan: JSONObject, risk: String) = call("POST", "/agent/tasks", JSONObject().put("intent",intent).put("plan",plan).put("risk_level",risk))
     suspend fun confirmTask(id: String, confirmed: Boolean) = call("POST", "/agent/tasks/$id/confirm", JSONObject().put("confirmed",confirmed))
     suspend fun logAction(id: String, action: String, mechanism: String, status: String, detail: String?) = call("POST", "/agent/tasks/$id/logs", JSONObject().put("action_type",action).put("mechanism",mechanism).put("status",status).put("detail",detail))
