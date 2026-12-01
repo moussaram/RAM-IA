@@ -28,5 +28,7 @@ object MenuRoutes {
     const val SETTINGS = "settings"
     const val MEMORIES = "memories"
     const val TASKS = "tasks"
+    const val AUTOMATIONS = "automations"
+    const val NOTIFICATIONS = "notifications"
     const val VISION = "vision"
 }
