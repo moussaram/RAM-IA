@@ -134,3 +134,6 @@ class McpCallIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     arguments: dict = Field(default_factory=dict)
     confirmed: bool
+\n\nclass McpEnableIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tools: list[str] = Field(max_length=50)
