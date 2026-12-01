@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 from ramia import agent_runtime as runtime
 from ramia.db import initialize
 
@@ -6,7 +7,7 @@ from ramia.db import initialize
 def runtime_env(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, "WORKSPACE_ROOT", tmp_path / "workspaces")
     from ramia import db
-    monkeypatch.setattr(db.settings, "database_path", str(tmp_path / "ram.sqlite3"))
+    monkeypatch.setattr(db, "settings", SimpleNamespace(database_path=str(tmp_path / "ram.sqlite3")))
     initialize()
     return tmp_path
 
