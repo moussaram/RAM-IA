@@ -145,6 +145,9 @@ class AIProvider:
                     break
                 payload = {
                     "model": settings.openai_chat_model,
+                    # Responses requests must carry the application's behavioral
+                    # contract on every continuation, not only the first turn.
+                    "instructions": instructions,
                     "previous_response_id": result["id"],
                     "input": outputs,
                     "tools": tools,
