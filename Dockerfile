@@ -14,6 +14,7 @@ RUN apt-get update \
 # The Render build context is the repository root.
 COPY backend/pyproject.toml backend/README.md ./
 COPY backend/api/ramia ./api/ramia
+COPY website ./website
 
 ENV PYTHONPATH=/app/api
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
