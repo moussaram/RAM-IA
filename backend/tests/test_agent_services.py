@@ -19,10 +19,12 @@ def test_mcp_tools_must_be_explicitly_allowlisted(monkeypatch):
 
 def test_subagent_roles_are_bounded_and_have_no_tools(monkeypatch):
     from ramia.providers import AIProvider
+    monkeypatch.setattr(subagents,"settings",SimpleNamespace(openai_api_key="test-key",openai_chat_model="test-model"))
+    monkeypatch.setattr("ramia.providers.settings",SimpleNamespace(openai_api_key="test-key",openai_chat_model="test-model"))
     def fake_request(self,endpoint,payload):
         assert endpoint=="responses"
         assert "tools" not in payload
-        assert "specialist" in payload["instructions"]
+        assert "sous-agent" in payload["instructions"]
         return {"output":[{"type":"message","content":[{"type":"output_text","text":"Analyse terminée."}]}]}
     monkeypatch.setattr(AIProvider,"_request",fake_request)
     assert subagents._run("reviewer","Relis ce plan.")=="Analyse terminée."
