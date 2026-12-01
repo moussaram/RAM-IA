@@ -25,6 +25,7 @@ public final class RamDesktopMain {
     private final JPanel content=new JPanel(new BorderLayout(12,12));
     private final JPanel appRoot=new JPanel(new BorderLayout());
     private final SystemActions systemActions=SystemActions.current();
+    private JarvisVisual jarvisVisual;
     private String conversationId="";
     private volatile boolean busy;
     private volatile TargetDataLine activeMicrophone;
@@ -65,11 +66,10 @@ public final class RamDesktopMain {
     private void showAssistant(){
         frame.setContentPane(appRoot);content.removeAll();
         JPanel hero=new JPanel();hero.setOpaque(false);hero.setLayout(new BoxLayout(hero,BoxLayout.Y_AXIS));
-        JarvisVisual orb=new JarvisVisual();orb.setAlignmentX(Component.CENTER_ALIGNMENT);orb.setPreferredSize(new Dimension(330,330));orb.setMaximumSize(new Dimension(390,390));
-        JLabel greeting=new JLabel("Bonjour, comment puis-je vous aider ?",SwingConstants.CENTER);greeting.setForeground(new Color(235,248,255));greeting.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,20));greeting.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JarvisVisual orb=new JarvisVisual();jarvisVisual=orb;orb.setAlignmentX(Component.CENTER_ALIGNMENT);orb.setPreferredSize(new Dimension(390,390));orb.setMaximumSize(new Dimension(460,460));
         JLabel subtitle=new JLabel("RAM IA · ASSISTANT INTELLIGENT",SwingConstants.CENTER);subtitle.setForeground(new Color(115,190,230));subtitle.setFont(new Font(Font.MONOSPACED,Font.PLAIN,10));subtitle.setAlignmentX(Component.CENTER_ALIGNMENT);
         JButton newConversation=button("Nouvelle conversation");newConversation.setAlignmentX(Component.CENTER_ALIGNMENT);newConversation.addActionListener(e->{if(busy||voiceTranscribing){status.setText("Attends la fin de la réponse avant de créer une conversation.");return;}conversationId="";transcript.setText("RAM IA\nNouvelle conversation prête.\n\n");status.setText("Nouvelle conversation.");});
-        hero.add(Box.createVerticalStrut(4));hero.add(orb);hero.add(Box.createVerticalStrut(5));hero.add(greeting);hero.add(Box.createVerticalStrut(5));hero.add(subtitle);hero.add(Box.createVerticalStrut(8));hero.add(newConversation);hero.add(Box.createVerticalStrut(15));
+        hero.add(Box.createVerticalStrut(4));hero.add(orb);hero.add(Box.createVerticalStrut(5));hero.add(subtitle);hero.add(Box.createVerticalStrut(8));hero.add(newConversation);hero.add(Box.createVerticalStrut(15));
         content.add(hero,BorderLayout.NORTH);
         transcript.setEditable(false);transcript.setLineWrap(true);transcript.setWrapStyleWord(true);transcript.setBackground(BG);transcript.setForeground(GREEN);transcript.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));if(conversationId.isBlank()&&transcript.getText().isBlank())transcript.setText("RAM IA\nLes conversations sont envoyées au backend configuré.\n\n");
         JScrollPane scroll=new JScrollPane(transcript);scroll.setBorder(BorderFactory.createLineBorder(new Color(34,57,70)));scroll.getViewport().setBackground(BG);content.add(scroll,BorderLayout.CENTER);
@@ -83,29 +83,32 @@ public final class RamDesktopMain {
     /** Reproduction Swing du double anneau bleu/cyan et de l'onde Jarvis de référence. */
     private static final class JarvisVisual extends JPanel {
         private double phase=0;
+        private volatile double energy=0.24;
         JarvisVisual(){setOpaque(false);new javax.swing.Timer(35,e->{phase+=0.075;repaint();}).start();}
+        void setEnergy(double value){energy=Math.max(0.12,Math.min(1.0,value));repaint();}
         @Override protected void paintComponent(Graphics raw){
             super.paintComponent(raw);Graphics2D g=(Graphics2D)raw.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            int s=Math.min(getWidth(),getHeight()),cx=getWidth()/2,cy=getHeight()/2;double scale=s/340.0;int outer=(int)(145*scale),inner=(int)(108*scale);
+            int s=Math.min(getWidth(),getHeight()),cx=getWidth()/2,cy=getHeight()/2;double scale=s/390.0;double breathe=1.0+Math.sin(phase*.34)*.025;int outer=(int)(165*scale*breathe),inner=(int)(122*scale);
             g.setPaint(new RadialGradientPaint(new Point(cx,cy),outer*1.35f,new float[]{0f,.58f,1f},new Color[]{new Color(0,100,255,100),new Color(0,45,160,55),new Color(0,0,0,0)}));g.fillOval(cx-(int)(outer*1.35),cy-(int)(outer*1.35),(int)(outer*2.7),(int)(outer*2.7));
             g.setStroke(new BasicStroke(Math.max(7,(float)(outer*.19)),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setPaint(new GradientPaint(cx-outer,cy-outer,new Color(0,65,190),cx+outer,cy+outer,new Color(0,135,255)));g.drawOval(cx-outer,cy-outer,outer*2,outer*2);
             g.setPaint(new RadialGradientPaint(new Point(cx,cy),inner,new float[]{0f,.42f,1f},new Color[]{new Color(0,100,255),new Color(0,28,83),Color.BLACK}));g.fillOval(cx-inner,cy-inner,inner*2,inner*2);
             g.setStroke(new BasicStroke(Math.max(2,(float)(scale*2.2))));g.setColor(new Color(20,225,255,180));g.drawOval(cx-inner,cy-inner,inner*2,inner*2);
             g.setPaint(new RadialGradientPaint(new Point(cx,cy),inner*.82f,new float[]{0f,1f},new Color[]{new Color(0,125,255,95),new Color(0,80,255,0)}));g.fillOval(cx-(int)(inner*.82),cy-(int)(inner*.82),(int)(inner*1.64),(int)(inner*1.64));
             int width=(int)(inner*1.72),left=cx-width/2,base=cy;g.setStroke(new BasicStroke(Math.max(1,(float)scale)));
-            for(int layer=0;layer<7;layer++){Path2D path=new Path2D.Double();for(int i=0;i<=260;i++){double x=i/260.0;double a=Math.exp(-Math.pow((x-.39)/.045,2)),b=Math.exp(-Math.pow((x-.62)/.10,2));double envelope=.05+.95*a+.45*b;double wave=Math.sin(x*34+phase+layer*.18)*.20+Math.sin(x*68-phase*1.3+layer*.18)*.08;double y=base-(inner*.34)*envelope*(.7+wave);if(i==0)path.moveTo(left+x*width,y);else path.lineTo(left+x*width,y);}g.setColor(new Color(35,220,255,Math.max(35,145-layer*13)));g.setStroke(new BasicStroke(Math.max(1,(float)(scale*(.65+layer*.12)))));g.draw(path);}
-            g.setColor(new Color(30,210,255,100));g.setStroke(new BasicStroke(1));g.drawLine(left,base,left+width,base);g.dispose();
+            for(int layer=0;layer<7;layer++){Path2D path=new Path2D.Double();for(int i=0;i<=260;i++){double x=i/260.0;double a=Math.exp(-Math.pow((x-.39)/.045,2)),b=Math.exp(-Math.pow((x-.62)/.10,2));double envelope=.05+.95*a+.45*b;double wave=Math.sin(x*34+phase+layer*.18)*.20+Math.sin(x*68-phase*1.3+layer*.18)*.08;double y=base-(inner*.34)*envelope*(.7+wave)*(0.55+energy*1.25);if(i==0)path.moveTo(left+x*width,y);else path.lineTo(left+x*width,y);}g.setColor(new Color(35,220,255,Math.max(35,145-layer*13)));g.setStroke(new BasicStroke(Math.max(1,(float)(scale*(.65+layer*.12)))));g.draw(path);}
+            g.setColor(new Color(30,210,255,100));g.setStroke(new BasicStroke(1));g.drawLine(left,base,left+width,base);
+            String welcome="Bonjour, comment puis-je vous aider ?";g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,Math.max(10,(int)(11*scale))));g.setColor(new Color(235,248,255,235));FontMetrics fm=g.getFontMetrics();g.drawString(welcome,cx-fm.stringWidth(welcome)/2,cy+(int)(inner*.62));g.dispose();
         }
     }
     private void send(){
-        String text=message.getText().trim();if(text.isEmpty()||busy)return;String turnConversationId=conversationId;message.setText("");append("TOI",text);status.setText("RAM comprend la demande…");busy=true;
+        String text=message.getText().trim();if(text.isEmpty()||busy)return;String turnConversationId=conversationId;message.setText("");append("TOI",text);status.setText("RAM comprend la demande…");busy=true;if(jarvisVisual!=null)jarvisVisual.setEnergy(.38);
         new SwingWorker<Map<String,Object>,Void>(){
             protected Map<String,Object> doInBackground()throws Exception{return api.agentTurn(text,turnConversationId);}
             protected void done(){busy=false;try{
                 Map<String,Object> r=get();String answer=Objects.toString(r.getOrDefault("content","Réponse vide du serveur."));append("RAM",answer);conversationId=Objects.toString(r.get("conversation_id"),conversationId);
                 Object u=r.get("usage");if(u instanceof Map<?,?> m)usage.setText("PLAN "+Objects.toString(m.get("plan"),"—")+"  ·  "+Objects.toString(m.get("used"),"—")+" / "+Objects.toString(m.get("limit"),"—"));
                 Object actions=r.get("actions");if(actions instanceof List<?> a&&!a.isEmpty())offerActions(a,text);status.setText("Je suis là si tu as besoin.");
-                if(voiceOutputEnabled&&!answer.isBlank())new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return systemActions.speak(answer);}protected void done(){try{status.setText(get());}catch(Exception e){status.setText("Voix locale indisponible : "+error(e));}}}.execute();
+                if(voiceOutputEnabled&&!answer.isBlank()){if(jarvisVisual!=null)jarvisVisual.setEnergy(.9);new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return systemActions.speak(answer);}protected void done(){if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);try{status.setText(get());}catch(Exception e){status.setText("Voix locale indisponible : "+error(e));}}}.execute();}else if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);
             }catch(Exception ex){showError(ex);}}
         }.execute();
     }
@@ -120,13 +123,13 @@ public final class RamDesktopMain {
     }
     private void toggleVoiceCapture(JButton control){
         if(voiceTranscribing)return;
-        if(activeMicrophone!=null){voiceTranscribing=true;control.setEnabled(false);stopMicrophone();control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
+        if(activeMicrophone!=null){voiceTranscribing=true;control.setEnabled(false);stopMicrophone();if(jarvisVisual!=null)jarvisVisual.setEnergy(.35);control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
         if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
         if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
         try{
             AudioFormat format=new AudioFormat(44100f,16,1,true,false);
             TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));
-            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
+            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");if(jarvisVisual!=null)jarvisVisual.setEnergy(.95);status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
             Thread capture=new Thread(()->{
                 ByteArrayOutputStream pcm=new ByteArrayOutputStream();byte[] buffer=new byte[4096];
                 try{
