@@ -20,6 +20,7 @@ interface SystemActions {
         String os=System.getProperty("os.name","").toLowerCase(Locale.ROOT);
         if(os.contains("win")) return new WindowsSystemActions();
         if(os.contains("mac")) return new MacOSSystemActions();
+        if(os.contains("linux")||os.contains("unix")) return new LinuxSystemActions();
         return new UnsupportedSystemActions();
     }
 
@@ -54,6 +55,33 @@ class UnsupportedSystemActions implements SystemActions {
     public String systemOperations(String section)throws Exception{return "Réglages système non pris en charge sur ce système.";}
     public String fileOperations(File file)throws Exception {if(file==null||!file.exists())throw new IllegalArgumentException("Fichier sélectionné introuvable.");if(!Desktop.isDesktopSupported())throw new UnsupportedOperationException("Ouverture de fichier indisponible.");Desktop.getDesktop().open(file);return "Fichier ouvert par le système.";}
     public void windowOperations(Window window,String operation){if("minimize".equals(operation)&&window instanceof Frame f)f.setState(Frame.ICONIFIED);else if("restore".equals(operation)){window.setVisible(true);window.toFront();}}
+}
+
+
+/** Linux desktop adapter: uses desktop standards and never runs arbitrary user commands. */
+final class LinuxSystemActions extends UnsupportedSystemActions {
+    private static final java.util.Map<String,String> URLS=java.util.Map.of("whatsapp","https://web.whatsapp.com/","instagram","https://www.instagram.com/","facebook","https://www.facebook.com/","tiktok","https://www.tiktok.com/","youtube","https://www.youtube.com/","google_maps","https://maps.google.com/","chrome","https://www.google.com/chrome/");
+    private static boolean available(String command) {
+        for(String dir: java.util.List.of("/usr/bin/","/bin/","/usr/local/bin/")) if(new java.io.File(dir+command).canExecute()) return true;
+        return false;
+    }
+    private static void launch(String... argv)throws Exception {
+        Process p=new ProcessBuilder(argv).redirectErrorStream(true).start();
+        if(!p.waitFor(3,java.util.concurrent.TimeUnit.SECONDS)) return;
+        if(p.exitValue()!=0) throw new UnsupportedOperationException("Le bureau Linux a refusé la demande : "+argv[0]);
+    }
+    public String openApp(String app)throws Exception { String url=URLS.get(app==null?"":app.toLowerCase(java.util.Locale.ROOT)); if(url==null) throw new IllegalArgumentException("Application non disponible dans la liste RAM IA."); return openUrl(url)+" Application native non garantie : ouverture Web de secours."; }
+    public String openUrl(String raw)throws Exception { String url=SystemActions.https(raw); if(available("xdg-open")) launch("xdg-open",url); else return super.openUrl(url); return "URL HTTPS transmise au navigateur Linux par défaut."; }
+    public String showNotification(String title,String body) { try { if(available("notify-send")) { launch("notify-send","--app-name=RAM IA",title==null?"RAM IA":title,body==null?"":body); return "Notification transmise au service Linux."; } return super.showNotification(title,body); } catch(Exception e) { return "Notification Linux indisponible : "+e.getClass().getSimpleName(); } }
+    public String getSystemInfo() { return super.getSystemInfo()+" · "+System.getenv().getOrDefault("XDG_CURRENT_DESKTOP","bureau non identifié"); }
+    public String systemOperations(String section)throws Exception {
+        String key=section==null?"main":section.toLowerCase(java.util.Locale.ROOT);
+        if(!java.util.Set.of("main","settings","wifi","network","bluetooth","display","sound","notifications").contains(key)) throw new IllegalArgumentException("Panneau Linux non autorisé.");
+        if(available("gnome-control-center")) { if(key.equals("main")||key.equals("settings")) launch("gnome-control-center"); else launch("gnome-control-center",key.equals("wifi")?"network":key); return "Réglages GNOME ouverts. Effectue toi-même les changements."; }
+        if(available("systemsettings")) { launch("systemsettings"); return "Réglages KDE ouverts. Effectue toi-même les changements."; }
+        if(available("systemsettings5")) { launch("systemsettings5"); return "Réglages KDE ouverts. Effectue toi-même les changements."; }
+        throw new UnsupportedOperationException("Aucun centre de réglages GNOME/KDE reconnu sur cette session.");
+    }
 }
 
 final class WindowsSystemActions extends UnsupportedSystemActions {
