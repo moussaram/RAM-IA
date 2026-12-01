@@ -17,3 +17,7 @@ Le checkout backend actuel ne correspond pas aux prix affichés et ne gère que 
 ## Sitemap
 
 Le domaine officiel n’étant pas renseigné, aucun sitemap avec une URL inventée n’est livré. Avec le vrai domaine HTTPS : `RAMIA_SITE_ORIGIN=https://domaine-officiel python generate_sitemap.py` depuis `website/`, puis publier `sitemap.xml`.
+
+## Téléchargements Linux
+
+La page `/telechargements/` lit les assets de la dernière GitHub Release publique du dépôt `moussaram/RAM-IA`. Les liens DEB, RPM et TAR.GZ restent désactivés tant que les fichiers correspondants ne sont pas présents dans une release. Pour publier une version, créer un tag `vX.Y.Z` après validation du code; le workflow `.github/workflows/publish-linux.yml` compile et publie les paquets x86_64 ainsi que leurs sommes SHA-256. Tester les artefacts sur les distributions cibles avant d'annoncer la disponibilité.
