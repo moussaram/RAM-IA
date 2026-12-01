@@ -23,6 +23,12 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 | FIX-012 | Haute fonctionnalité | Android, Web, desktop | Les clients n’offraient pas un parcours complet de création/gestion des rappels planifiés. Ajout de formulaires et commandes de pause/reprise/suppression ; Android propose les rappels quotidiens, Web/desktop couvrent ONCE/DELAY/DAILY/WEEKLY/MONTHLY. | Code source ajouté ; vérification backend et comportement réel différés. |
 | FIX-013 | Moyenne observabilité | Backend | Les exceptions du worker d’automatisation étaient silencieusement ignorées. Elles sont maintenant consignées avec leur trace dans les logs du serveur ; le cycle de vie FastAPI utilise un lifespan pour démarrer/arrêter proprement le worker et le navigateur. | Correction source appliquée ; vérifier les logs sur l’environnement déployé. |
 
+## Corrections supplémentaires
+
+| ID | Priorité | Élément | Correction | Validation |
+|---|---|---|---|---|
+| FIX-031 | Haute fonctionnalité / sécurité | Authentification Web | Ajout des connexions Google, GitHub et Apple, comptes OAuth liés à l’adresse e-mail vérifiée, codes d’échange à usage unique, stockage des identités et tests dédiés. | Code et tests ajoutés ; tests CI et configuration réelle des trois consoles OAuth encore à valider. |
+
 ## Défauts fonctionnels confirmés à corriger
 
 | ID | Priorité | Plateformes | Constat vérifié | Suite prévue |
