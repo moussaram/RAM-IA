@@ -1048,7 +1048,7 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
     result = await reconcile_payment(payment_id)
-    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"],"subscription":subscription_for(u["id"])}
+    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"],"checkout_url":result["checkout_url"],"subscription":subscription_for(u["id"])}
 
 
 @app.post('/subscription/payments/{payment_id}/retry', status_code=202)
