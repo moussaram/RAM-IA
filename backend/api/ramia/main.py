@@ -17,7 +17,10 @@ from .browser_agent import BrowserAgent
 from .memory import retrieve_context
 from .saspay import SasPayClient, SasPayError
 from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, list_workspace, read_workspace_file, write_workspace_file, run_readonly_command, retrieve_skills_context
-import subprocess
+import subprocess, re
+from urllib.parse import urlencode
+from starlette.middleware.sessions import SessionMiddleware
+from .oauth import get_oauth_client, authorize_redirect, verified_identity
 
 
 logger=logging.getLogger("ramia.api")
@@ -36,6 +39,7 @@ async def lifespan(app: FastAPI):
         await browser_agent.close()
 
 app=FastAPI(title="RAM IA API",version="0.1.0",lifespan=lifespan)
+app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or "oauth-disabled-without-jwt-secret", same_site="lax", https_only=settings.oauth_api_public_url.startswith("https://"))
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
 def uid(): return str(uuid.uuid4())
@@ -101,6 +105,80 @@ def check_request_limit(action,subject,limit,window_seconds):
         count=db.execute("SELECT COUNT(*) AS n FROM auth_attempts WHERE subject_hash=? AND action=? AND attempted_at>=?",(hashed,action,cutoff)).fetchone()['n']
     if count>=limit: raise HTTPException(429,"Trop de demandes. Réessayez plus tard.")
     record_auth_attempt(action,subject,True)
+def get_or_create_oauth_user(identity):
+    provider=identity["provider"]; subject=identity["subject"]; email=identity["email"].strip().lower()
+    if not identity.get("email_verified") or not email or len(email)>320:
+        raise HTTPException(403,"Une adresse e-mail vérifiée est nécessaire.")
+    stamp=now()
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        linked=db.execute("SELECT u.id FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_subject=?",(provider,subject)).fetchone()
+        if linked:
+            user_id=linked["id"]
+        else:
+            existing=db.execute("SELECT id,account_status FROM users WHERE email=? COLLATE NOCASE",(email,)).fetchone()
+            if existing:
+                user_id=existing["id"]
+                if existing["account_status"]=="email_pending_verification":
+                    db.execute("UPDATE users SET account_status='email_verified' WHERE id=?",(user_id,))
+            else:
+                display_name=(identity.get("name") or email.split("@",1)[0]).strip()[:100] or "Utilisateur RAM IA"
+                base=re.sub(r"[^a-zA-Z0-9_.-]+","-",email.split("@",1)[0]).strip("._-").lower() or "ramia-user"
+                username=(base[:22]+"-"+secrets.token_hex(4))[:32]
+                user_id=uid()
+                db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",(user_id,display_name,username,email,hash_password(secrets.token_urlsafe(48)),"account_active",stamp))
+                db.execute("INSERT INTO subscriptions(id,user_id,plan,status) VALUES(?,?,?,?)",(uid(),user_id,"FREE","FREE"))
+            db.execute("INSERT INTO oauth_accounts(provider,provider_subject,user_id,created_at) VALUES(?,?,?,?)",(provider,subject,user_id,stamp))
+        db.execute("UPDATE users SET account_status='account_active' WHERE id=?",(user_id,))
+    return user_id
+
+@app.get('/auth/oauth/{provider}')
+async def oauth_start(provider:str, request:Request):
+    if len(settings.jwt_secret.encode())<32:
+        raise HTTPException(503,"RAMIA_JWT_SECRET (32 caractères minimum) doit être configuré.")
+    if not settings.oauth_api_public_url.startswith("https://") or not settings.oauth_web_base_url.startswith("https://"):
+        raise HTTPException(503,"Les URL publiques OAuth de l’API et du site doivent utiliser HTTPS.")
+    host=request.client.host if request.client else "unknown"
+    check_request_limit("oauth_start",f"{provider}:{host}",15,900)
+    client=get_oauth_client(provider)
+    callback=f"{settings.oauth_api_public_url}/auth/oauth/{provider}/callback"
+    return await authorize_redirect(client,request,callback,provider)
+
+@app.get('/auth/oauth/{provider}/callback')
+async def oauth_callback(provider:str, request:Request):
+    client=get_oauth_client(provider)
+    try:
+        token=await client.authorize_access_token(request)
+        identity=await verified_identity(client,request,provider,token)
+        user_id=get_or_create_oauth_user(identity)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("OAuth callback failed for provider %s",provider)
+        raise HTTPException(401,"La connexion avec ce fournisseur a échoué. Réessayez.") from exc
+    code=secrets.token_urlsafe(36)
+    with connect() as db:
+        db.execute("INSERT INTO oauth_login_codes(code_hash,user_id,expires_at,used_at) VALUES(?,?,?,NULL)",(token_hash(code),user_id,int(time.time())+180))
+    target=f"{settings.oauth_web_base_url}/connexion/?{urlencode({'oauth_code':code})}"
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(target,status_code=303)
+
+@app.post('/auth/oauth/exchange')
+def oauth_exchange(x:OAuthExchangeIn):
+    check_request_limit("oauth_exchange",hashlib.sha256(x.code.encode()).hexdigest(),8,900)
+    stamp=int(time.time())
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT user_id,expires_at,used_at FROM oauth_login_codes WHERE code_hash=?",(token_hash(x.code),)).fetchone()
+        if not row or row["used_at"] is not None or row["expires_at"]<stamp:
+            raise HTTPException(400,"Le lien de connexion a expiré ou a déjà été utilisé.")
+        changed=db.execute("UPDATE oauth_login_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>=?",(stamp,token_hash(x.code),stamp))
+        if changed.rowcount!=1:
+            raise HTTPException(400,"Le lien de connexion a déjà été utilisé.")
+        result=session(db,row["user_id"],x.device_id)
+        db.execute("DELETE FROM oauth_login_codes WHERE expires_at<? OR used_at IS NOT NULL",(stamp-86400,))
+        return result
+
 @app.post('/auth/register',status_code=201)
 def register(x:RegisterIn):
     if len(settings.jwt_secret)<32: raise HTTPException(503,"RAMIA_JWT_SECRET (32 caractères minimum) absent")
