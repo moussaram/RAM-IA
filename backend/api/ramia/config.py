@@ -25,5 +25,7 @@ class Settings:
     openai_stt_model: str = os.getenv("RAMIA_OPENAI_STT_MODEL", "gpt-4o-mini-transcribe")
     openai_tts_model: str = os.getenv("RAMIA_OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
     openai_tts_voice: str = os.getenv("RAMIA_OPENAI_TTS_VOICE", "coral")
+    sandbox_url: str = os.getenv("RAMIA_SANDBOX_URL", "").rstrip("/")
+    sandbox_secret: str = os.getenv("RAMIA_SANDBOX_HMAC_SECRET", "")
 
 settings = Settings()
