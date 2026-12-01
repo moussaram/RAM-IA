@@ -1,4 +1,6 @@
 from dataclasses import replace
+from pathlib import Path
+import re
 
 import pytest
 
@@ -66,3 +68,12 @@ def test_production_accepts_secure_urls_and_strong_secret():
 def test_development_does_not_require_production_secrets():
     config = replace(Settings(), environment="development", jwt_secret="")
     validate_runtime_settings(config)
+
+
+def test_render_blueprint_declares_every_environment_template_variable():
+    repository_root = Path(__file__).resolve().parents[2]
+    env_template = (repository_root / "backend" / ".env.example").read_text()
+    blueprint = (repository_root / "render.yaml").read_text()
+    env_keys = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", env_template, re.MULTILINE))
+    render_keys = set(re.findall(r"^\s+- key: ([A-Z][A-Z0-9_]*)", blueprint, re.MULTILINE))
+    assert env_keys == render_keys
