@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from .config import settings
 from .db import connect, initialize
-from .mail import send_verification, send_newsletter_confirmation
+from .mail import send_verification, send_newsletter_confirmation, send_password_reset
 from .schemas import *
 from .security import *
 from .providers import AIProvider, VisionProvider
@@ -133,6 +133,56 @@ def resend_verification(x:ResendVerifyIn):
     except Exception: sent=False
     if not sent: raise HTTPException(503,"Serveur email indisponible ; code non envoyé")
     return {"status":"if_pending_code_sent"}
+
+@app.post('/auth/forgot-password', status_code=202)
+def forgot_password(x:PasswordResetRequestIn):
+    email=str(x.email).strip().lower()
+    check_auth_limit('password_reset_request',email,3,3600)
+    # Count every request to avoid repeated mail floods without revealing account existence.
+    record_auth_attempt('password_reset_request',email,False)
+    with connect() as db:
+        account=db.execute("SELECT id FROM users WHERE email=? AND account_status='email_verified'",(email,)).fetchone()
+    if not account:
+        return {"status":"if_account_exists_email_sent"}
+    code=new_code()
+    stamp=int(time.time())
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(stamp,account['id']))
+        db.execute("INSERT INTO password_resets VALUES(?,?,?,?,NULL,?)",(uid(),account['id'],hash_code(code),stamp+900,stamp))
+        db.execute("DELETE FROM password_resets WHERE created_at<?",(stamp-30*86400,))
+    try:
+        sent=send_password_reset(email,code)
+    except Exception:
+        sent=False
+    if not sent:
+        with connect() as db:
+            db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(int(time.time()),account['id']))
+    return {"status":"if_account_exists_email_sent"}
+
+@app.post('/auth/reset-password')
+def reset_password(x:PasswordResetIn):
+    email=str(x.email).strip().lower()
+    check_auth_limit('password_reset_verify',email,8,900)
+    password_hash=hash_password(x.new_password)
+    stamp=int(time.time())
+    try:
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT p.id,p.user_id,p.code_hash,p.expires_at FROM password_resets p JOIN users u ON u.id=p.user_id WHERE u.email=? AND u.account_status='email_verified' AND p.used_at IS NULL ORDER BY p.created_at DESC LIMIT 1",(email,)).fetchone()
+            if not row or row['expires_at']<stamp or not secrets.compare_digest(row['code_hash'],hash_code(x.code)):
+                raise ValueError("Code invalide ou expiré")
+            changed=db.execute("UPDATE password_resets SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>=?",(stamp,row['id'],stamp))
+            if changed.rowcount!=1:
+                raise ValueError("Code déjà utilisé")
+            db.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash,row['user_id']))
+            db.execute("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",(stamp,row['user_id']))
+            db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(stamp,row['user_id']))
+    except ValueError:
+        record_auth_attempt('password_reset_verify',email,False)
+        raise HTTPException(400,"Code invalide ou expiré")
+    record_auth_attempt('password_reset_verify',email,True)
+    return {"status":"password_reset","message":"Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe."}
 
 @app.post('/newsletter/subscribe', status_code=202)
 def newsletter_subscribe(x: NewsletterSubscribeIn):
