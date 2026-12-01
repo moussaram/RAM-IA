@@ -16,7 +16,7 @@ def test_newsletter_requires_confirmation_and_supports_unsubscribe(tmp_path, mon
     monkeypatch.setattr(main, "send_newsletter_confirmation", lambda email, confirm, unsubscribe: sent.update(email=email, confirm=confirm, unsubscribe=unsubscribe) or True)
 
     with TestClient(main.app) as client:
-        response = client.post("/newsletter/subscribe", json={"email": "reader@example.test", "consent": True, "website": ""})
+        response = client.post("/newsletter/subscribe", json={"email": "reader@example.com", "consent": True, "website": ""})
         assert response.status_code == 202
         assert response.json()["status"] == "confirmation_required"
         confirm_token = parse_qs(urlparse(sent["confirm"]).query)["token"][0]
@@ -24,15 +24,15 @@ def test_newsletter_requires_confirmation_and_supports_unsubscribe(tmp_path, mon
         assert client.get("/newsletter/confirm", params={"token": confirm_token}).status_code == 200
         assert client.post("/newsletter/confirm", data={"token": confirm_token}).status_code == 200
         with dbmod.connect() as db:
-            row = db.execute("SELECT verified_at,confirmation_hash FROM newsletter_subscribers WHERE email=?", ("reader@example.test",)).fetchone()
+            row = db.execute("SELECT verified_at,confirmation_hash FROM newsletter_subscribers WHERE email=?", ("reader@example.com",)).fetchone()
         assert row["verified_at"] and row["confirmation_hash"] is None
         assert client.get("/newsletter/unsubscribe", params={"token": unsubscribe_token}).status_code == 200
         assert client.post("/newsletter/unsubscribe", data={"token": unsubscribe_token}).status_code == 200
         with dbmod.connect() as db:
-            assert db.execute("SELECT 1 FROM newsletter_subscribers WHERE email=?", ("reader@example.test",)).fetchone() is None
+            assert db.execute("SELECT 1 FROM newsletter_subscribers WHERE email=?", ("reader@example.com",)).fetchone() is None
 
 
 def test_newsletter_requires_explicit_consent():
     with TestClient(main.app) as client:
-        response = client.post("/newsletter/subscribe", json={"email": "reader@example.test"})
+        response = client.post("/newsletter/subscribe", json={"email": "reader@example.com"})
     assert response.status_code == 422
