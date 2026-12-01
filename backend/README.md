@@ -17,7 +17,7 @@ PYTHONPATH=api uvicorn ramia.main:app --host 127.0.0.1 --port 8000
 
 ## Conteneur de déploiement
 
-Le `Dockerfile` fournit l’image ASGI, écoute sur `PORT` (8000 par défaut) et écrit SQLite dans `/data/ramia.sqlite3`. Construire depuis la racine du dépôt avec `docker build -f backend/Dockerfile -t ramia-api ./backend`. Sur l’hébergeur, monter un volume persistant sur `/data`, terminer TLS avec son ingress/proxy et configurer les secrets `OPENAI_API_KEY`, `RAMIA_JWT_SECRET` (32 caractères aléatoires minimum) et les identifiants SMTP. Régler aussi `RAMIA_PUBLIC_BASE_URL` sur l’URL HTTPS publique. L’image écoute en HTTP derrière le proxy TLS ; ne l’exposer publiquement qu’au travers de cet ingress. Garder un seul worker tant que SQLite est utilisé.
+Le `Dockerfile` fournit l’image ASGI, écoute sur `PORT` (8000 par défaut) et écrit SQLite dans `/data/ramia.sqlite3`. Construire depuis la racine du dépôt avec `docker build -f backend/Dockerfile -t ramia-api ./backend`. Sur l’hébergeur, monter un volume persistant sur `/data`, terminer TLS avec son ingress/proxy et configurer les secrets `OPENAI_API_KEY`, `RAMIA_JWT_SECRET` (32 caractères aléatoires minimum) et les identifiants SMTP. Régler aussi `RAMIA_PUBLIC_BASE_URL` sur l’origine HTTPS du site public qui sert `/assistant/` (retour navigateur SasPay). Configurer `SASPAY_API_KEY`, `SASPAY_WEBHOOK_SECRET` et, si nécessaire, `SASPAY_API_BASE_URL`. Le webhook fournisseur doit pointer vers `/payments/webhook`. L’image écoute en HTTP derrière le proxy TLS ; ne l’exposer publiquement qu’au travers de cet ingress. Garder un seul worker tant que SQLite est utilisé.
 
 Une fois l’hébergeur choisi, compiler Android avec son URL publique réelle depuis la racine du dépôt : `./gradlew -PramiaApiBaseUrl=https://<domaine-public> :app:assembleDebug`. Ne jamais mettre `OPENAI_API_KEY` dans les propriétés Gradle ou l’APK.
 
@@ -39,7 +39,7 @@ Les réseaux sociaux n’ont pas d’API/OAuth configurée : RAM ouvre l’appli
 
 ## Routes livrées
 
-- Authentification : `POST /auth/register`, `/auth/verify-email`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
+- Authentification : `POST /auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
 - Conversations : `POST/GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/messages` (historique récent inclus dans chaque appel au cerveau)
 - Voix : `POST /voice/transcribe` (WAV multipart, session authentifiée) et `POST /voice/speech` (MP3, session authentifiée)
 - Usage/plan : `GET /usage`, `GET /subscription`
