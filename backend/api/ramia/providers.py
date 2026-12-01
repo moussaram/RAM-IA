@@ -64,6 +64,10 @@ class AIProvider:
                 self._function_tool("prepare_social_post", "Préparer un brouillon à partager dans une application sociale ; la publication reste à valider dans cette application.", {"platform": {"type": "string", "enum": ["instagram", "facebook", "tiktok"]}, "text": {"type": "string"}}, ["platform", "text"]),
                 self._function_tool("prepare_social_comment", "Ouvrir une page publique et préparer le texte d’une réponse ; ne jamais publier le commentaire.", {"platform": {"type": "string", "enum": ["instagram", "facebook", "tiktok"]}, "url": {"type": "string"}, "text": {"type": "string"}}, ["platform", "url", "text"]),
                 *agent_tools.definitions(allow_skill_write=allow_skill_write),
+                self._function_tool("delegate_task", "Déléguer une sous-tâche indépendante à un spécialiste sans accès aux outils, secrets ou actions de l'utilisateur. Maximum deux délégations par tour.", {
+                    "role": {"type": "string", "enum": ["researcher", "planner", "reviewer", "coder"]},
+                    "task": {"type": "string"},
+                }, ["role", "task"]),
             ]
             instructions = (
                 "Tu es RAM IA, l’assistante personnelle de Moussa Ram. Présente-toi comme RAM IA, jamais comme ChatGPT ou un assistant générique d’OpenAI ; OpenAI est un fournisseur technique. Sois naturelle, intelligente, proactive et conversationnelle. Utilise la mémoire pertinente sans inventer. "
@@ -85,6 +89,7 @@ class AIProvider:
             actions: list[dict] = []
             final_text = ""
             total_calls = 0
+            subagent_calls = 0
             # The model may request several registered tools across multiple turns.
             # Bound both rounds and total calls to prevent runaway tool loops.
             for _round in range(6):
@@ -111,7 +116,17 @@ class AIProvider:
                         args = json.loads(raw)
                     except (TypeError, json.JSONDecodeError):
                         args = None
-                    if name in {"workspace_list", "workspace_read", "skills_search", "skills_save"} and user_id:
+                    if name == "delegate_task":
+                        if subagent_calls >= 2 or not isinstance(args, dict) or set(args) != {"role", "task"} or args.get("role") not in {"researcher", "planner", "reviewer", "coder"} or not isinstance(args.get("task"), str) or not args["task"].strip() or len(args["task"]) > 5000:
+                            tool_result = {"ok": False, "error": "Délégation invalide ou limite de deux sous-agents atteinte."}
+                        else:
+                            subagent_calls += 1
+                            try:
+                                from .subagents import _run
+                                tool_result = {"ok": True, "result": _run(args["role"], args["task"], memory_context[:3000])}
+                            except Exception:
+                                tool_result = {"ok": False, "error": "Le sous-agent n'a pas pu terminer sa mission."}
+                    elif name in {"workspace_list", "workspace_read", "skills_search", "skills_save"} and user_id:
                         tool_result = agent_tools.execute(name, args, user_id, allow_skill_write=allow_skill_write)
                     else:
                         action = self._normalize_action(name, raw)
