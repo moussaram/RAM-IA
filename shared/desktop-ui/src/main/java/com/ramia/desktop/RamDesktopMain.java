@@ -137,7 +137,7 @@ public final class RamDesktopMain {
         if(voiceTranscribing)return;
         if(activeMicrophone!=null){voiceTranscribing=true;control.setEnabled(false);stopMicrophone();if(jarvisVisual!=null)jarvisVisual.setEnergy(.35);control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
         if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
-        if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
+        if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. L’audio sera envoyé au backend RAM IA puis au fournisseur de transcription configuré. RAM IA ne conserve pas le fichier audio. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
         try{
             MicCapture mic=openMicrophone();AudioFormat format=mic.format();TargetDataLine line=mic.line();
             line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");if(jarvisVisual!=null)jarvisVisual.setEnergy(.95);status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
