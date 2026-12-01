@@ -52,6 +52,24 @@ final class DesktopApi {
     Map<String,Object> addMemory(String content) throws Exception { return call("POST","/memories",map("content",content,"category","note"),true,true); }
     Map<String,Object> updateMemory(String id,String content) throws Exception { return call("PUT","/memories/"+enc(id),map("content",content,"category","note"),true,true); }
     Map<String,Object> deleteMemory(String id) throws Exception { return call("DELETE","/memories/"+enc(id),null,true,true); }
+    String transcribeSpeech(byte[] wav) throws Exception { return transcribeSpeech(wav,true); }
+    private String transcribeSpeech(byte[] wav,boolean retry) throws Exception {
+        if(wav==null||wav.length==0||wav.length>8*1024*1024)throw new IllegalArgumentException("Capture audio vide ou trop volumineuse.");
+        String boundary="----RAMIA"+UUID.randomUUID().toString().replace("-","");
+        java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
+        body.write(("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"audio\\"; filename=\\"ramia.wav\\"\\r\\nContent-Type: audio/wav\\r\\n\\r\\n").getBytes(StandardCharsets.UTF_8));
+        body.write(wav);
+        body.write(("\\r\\n--"+boundary+"--\\r\\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest.Builder request=HttpRequest.newBuilder(URI.create(base+"/voice/transcribe")).timeout(Duration.ofSeconds(90))
+            .header("Accept","application/json").header("Content-Type","multipart/form-data; boundary="+boundary);
+        if(accessToken!=null)request.header("Authorization","Bearer "+accessToken);
+        HttpResponse<String> response=http.send(request.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if(response.statusCode()==401&&retry&&refreshToken!=null){refreshSession();return transcribeSpeech(wav,false);}
+        Map<String,Object> parsed=Map.of();
+        if(!response.body().isBlank())try{parsed=Json.obj(Json.parse(response.body()));}catch(RuntimeException ignored){}
+        if(response.statusCode()/100!=2)throw new ApiError(response.statusCode(),string(parsed.getOrDefault("detail","La transcription vocale a échoué.")));
+        return string(parsed.get("text"));
+    }
     Map<String,Object> analyzeVision(String imageBase64,String mimeType,String question) throws Exception { return call("POST","/vision/analyze",map("consent",true,"image_base64",imageBase64,"mime_type",mimeType,"question",question),true,true); }
     Map<String,Object> browserMission(String mission) throws Exception { return call("POST","/agent/browser/mission",map("mission",mission),true,true); }
     Map<String,Object> confirmBrowser(String id,boolean yes) throws Exception { return call("POST","/agent/browser/"+enc(id)+"/confirm",map("approved",yes),true,true); }
@@ -63,16 +81,19 @@ final class DesktopApi {
         b.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(Json.stringify(body),StandardCharsets.UTF_8));
         HttpResponse<String> response=http.send(b.build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if(response.statusCode()==401&&auth&&retry&&refreshToken!=null) {
-            HttpRequest req=HttpRequest.newBuilder(URI.create(base+"/auth/refresh")).timeout(Duration.ofSeconds(20)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(Json.stringify(map("refresh_token",refreshToken)))).build();
-            HttpResponse<String> refreshed=http.send(req,HttpResponse.BodyHandlers.ofString());
-            if(refreshed.statusCode()/100!=2){clearSession();throw new ApiError(401,"Session expirée. Reconnectez-vous.");}
-            Map<String,Object> tokens=Json.obj(Json.parse(refreshed.body())); accessToken=string(tokens.get("access_token"));refreshToken=string(tokens.get("refresh_token"));
+            refreshSession();
             return call(method,path,body,auth,false);
         }
         Map<String,Object> parsed=Map.of();
         if(!response.body().isBlank()) try { Object o=Json.parse(response.body()); parsed=o instanceof List<?>?map("items",o):Json.obj(o); } catch(RuntimeException ignored) {}
         if(response.statusCode()/100!=2) throw new ApiError(response.statusCode(),string(parsed.getOrDefault("detail","Le serveur RAM IA n’a pas pu traiter la demande.")));
         return parsed;
+    }
+    private void refreshSession() throws Exception {
+        HttpRequest req=HttpRequest.newBuilder(URI.create(base+"/auth/refresh")).timeout(Duration.ofSeconds(20)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(Json.stringify(map("refresh_token",refreshToken)))).build();
+        HttpResponse<String> refreshed=http.send(req,HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if(refreshed.statusCode()/100!=2){clearSession();throw new ApiError(401,"Session expirée. Reconnectez-vous.");}
+        Map<String,Object> tokens=Json.obj(Json.parse(refreshed.body()));accessToken=string(tokens.get("access_token"));refreshToken=string(tokens.get("refresh_token"));
     }
     private static String enc(String s){return java.net.URLEncoder.encode(s,StandardCharsets.UTF_8);}
     private static String string(Object o){return o==null?"":String.valueOf(o);}
