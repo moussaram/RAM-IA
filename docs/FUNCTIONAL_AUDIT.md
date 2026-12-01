@@ -62,8 +62,10 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 
 ## Vérifications effectuées sans compilation de plateforme
 
-- Commit audité : `556bce051c11b3c9d20ea5c1e8e2b00010349d5d`.
-- Tests backend : **43 réussis**, 1 avertissement Starlette sur l’usage de `httpx` avec TestClient. Aucun échec.
+- Commit audité : `cccdff0723a6d34ea0d66ca0ca3e587699a1ea47e`.
+- Tests backend : **46 réussis**, 1 avertissement Starlette sur l’usage de `httpx` avec TestClient. Aucun échec.
+- Vérification JavaScript Web : **réussie** (`node --check website/assistant/assistant.js`).
+- Compilations Android, Windows, macOS et Linux : **ignorées volontairement** pendant l’audit fonctionnel.
 - Web static check : **réussi** (`node --check website/assistant/assistant.js`).
 - Android, Windows, macOS et Linux : jobs de compilation **ignorés volontairement** tant que l’audit fonctionnel n’est pas terminé.
 - Vérification syntaxique JavaScript Web : **réussie** avec `node --check`.
@@ -89,3 +91,6 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 | FIX-022 | Haute accessibilité vocale | Web | Les navigateurs sans SpeechRecognition n’avaient aucun moyen de dicter. Ajout d’un enregistrement MediaRecorder avec consentement, conversion locale PCM WAV 16 kHz, envoi multipart à l’API de transcription et possibilité de relire avant envoi. | Code ajouté ; essais sur Chrome, Firefox et Safari réels encore requis. |
 
 | FIX-023 | Haute sécurité | Web | L’action web.open affichait une confirmation générique sans révéler la destination et ne vérifiait pas les résolutions DNS privées. L’URL exacte est maintenant affichée et une validation backend réutilise la garde HTTPS publique avant l’ouverture. | Tests de garde ajoutés ; le navigateur résout de nouveau le DNS à l’ouverture, donc un faible risque de rebinding subsiste. |
+
+| FIX-024 | Haute fiabilité / anti-abus | API Web et paiements | Le compteur commun ne comptait que les échecs, alors que les nouvelles routes enregistraient toutes les demandes comme échecs. Le mécanisme dédié compte désormais toutes les requêtes de validation URL, création, statut et relance de paiement, avec limites séparées par compte. | Test de limite ajouté ; 46 tests backend et contrôle syntaxique Web réussis. |
+| FIX-025 | Haute intégrité financière | Android | Le chargement asynchrone du catalogue Mobile Money pouvait écraser le pays/opérateur restauré depuis un paiement en attente. La sélection en cours est maintenant préservée et l’opérateur est réinjecté temporairement s’il manque au catalogue. | Correction source et test backend non concerné ; compilation et essai Android différés. |
