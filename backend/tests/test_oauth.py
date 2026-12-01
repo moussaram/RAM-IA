@@ -98,3 +98,60 @@ def test_oauth_exchange_code_is_single_use(tmp_path, monkeypatch):
     with pytest.raises(HTTPException) as error:
         oauth_exchange(OAuthExchangeIn(code=code))
     assert error.value.status_code == 400
+
+
+def test_suspended_existing_account_cannot_be_linked_or_reactivated(tmp_path, monkeypatch):
+    _oauth_db(tmp_path, monkeypatch)
+    user_id = "33333333-3333-4333-8333-333333333333"
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+            (user_id, "Suspended User", "suspended_user", "suspended@example.com", "hash",
+             "suspended", "2026-12-01T00:00:00+00:00"),
+        )
+
+    identity = {
+        "provider": "google",
+        "subject": "google-suspended-user",
+        "email": "suspended@example.com",
+        "name": "Suspended User",
+        "email_verified": True,
+    }
+    with pytest.raises(HTTPException) as error:
+        get_or_create_oauth_user(identity)
+    assert error.value.status_code == 403
+
+    with db.connect() as conn:
+        user = conn.execute("SELECT account_status FROM users WHERE id=?", (user_id,)).fetchone()
+        links = conn.execute("SELECT COUNT(*) AS n FROM oauth_accounts WHERE user_id=?", (user_id,)).fetchone()
+    assert user["account_status"] == "suspended"
+    assert links["n"] == 0
+
+
+def test_previously_linked_suspended_account_cannot_login_again(tmp_path, monkeypatch):
+    _oauth_db(tmp_path, monkeypatch)
+    user_id = "44444444-4444-4444-8444-444444444444"
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+            (user_id, "Blocked User", "blocked_user", "blocked@example.com", "hash",
+             "suspended", "2026-12-01T00:00:00+00:00"),
+        )
+        conn.execute(
+            "INSERT INTO oauth_accounts(provider,provider_subject,user_id,created_at) VALUES(?,?,?,?)",
+            ("github", "github-blocked-user", user_id, "2026-12-01T00:00:00+00:00"),
+        )
+    identity = {
+        "provider": "github",
+        "subject": "github-blocked-user",
+        "email": "blocked@example.com",
+        "name": "Blocked User",
+        "email_verified": True,
+    }
+    with pytest.raises(HTTPException) as error:
+        get_or_create_oauth_user(identity)
+    assert error.value.status_code == 403
+
+    with db.connect() as conn:
+        user = conn.execute("SELECT account_status FROM users WHERE id=?", (user_id,)).fetchone()
+    assert user["account_status"] == "suspended"
