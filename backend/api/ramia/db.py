@@ -42,6 +42,27 @@ def connect():
 def initialize():
     with connect() as db:
         db.executescript(SCHEMA)
+        # Optional FTS5 index for cross-session recall. Keep a lexical fallback
+        # on SQLite builds compiled without FTS5.
+        try:
+            has_fts = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages_fts'").fetchone()
+            db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content, content='messages', content_rowid='rowid')")
+            db.executescript("""
+                CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
+                    INSERT INTO messages_fts(rowid, content) VALUES (new.rowid, new.content);
+                END;
+                CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+                    INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.rowid, old.content);
+                END;
+                CREATE TRIGGER IF NOT EXISTS messages_fts_au AFTER UPDATE ON messages BEGIN
+                    INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.rowid, old.content);
+                    INSERT INTO messages_fts(rowid, content) VALUES (new.rowid, new.content);
+                END;
+            """)
+            if not has_fts:
+                db.execute("INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')")
+        except sqlite3.OperationalError:
+            pass
         # Additive migration for installations created before SasPay checkout support.
         payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(payments)")}
         for name, sql_type in (("checkout_url", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT")):
