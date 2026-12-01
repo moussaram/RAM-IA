@@ -35,3 +35,7 @@ Android utilise les services vocaux du système. Le Web utilise SpeechRecognitio
 Le client Linux réutilise shared/desktop-ui, le compte, l’API, le moteur Agent et les confirmations desktop. Les actions locales sont limitées à une liste autorisée. xdg-open ouvre des URL HTTPS validées ; les panneaux GNOME/KDE sont lancés par arguments explicites ; notify-send est facultatif. Aucun shell arbitraire, installation de paquet, lecture globale d’écran ou modification silencieuse de paramètres n’est exposé.
 
 Les compilations Android, Windows, macOS et Linux sont suspendues pendant l’audit fonctionnel. Elles ne seront réactivées qu’après clôture des corrections et des vérifications de code. Les paquets et tests sur appareils/distributions réels restent à faire.
+
+## Interface Jarvis commune
+
+Les cinq clients utilisent la même référence visuelle : fond noir/bleu nuit, grand anneau extérieur bleu électrique, contour intérieur cyan, cœur circulaire bleu-noir avec halo central, onde sonore animée et message d’accueil blanc à l’intérieur sous l’onde. Les commandes et dimensions s’adaptent à l’écran ; la composition de l’orbe reste la même. L’animation est liée à l’écoute, à la réflexion et à la lecture vocale lorsque l’état est disponible. Les captures comparatives restent à effectuer après réactivation des vérifications de plateforme.
