@@ -84,7 +84,10 @@ public final class RamDesktopMain {
     private static final class JarvisVisual extends JPanel {
         private double phase=0;
         private volatile double energy=0.24;
-        JarvisVisual(){setOpaque(false);new javax.swing.Timer(35,e->{phase+=0.075;repaint();}).start();}
+        private final javax.swing.Timer animationTimer;
+        JarvisVisual(){setOpaque(false);animationTimer=new javax.swing.Timer(35,e->{phase+=0.075;repaint();});}
+        @Override public void addNotify(){super.addNotify();animationTimer.start();}
+        @Override public void removeNotify(){animationTimer.stop();super.removeNotify();}
         void setEnergy(double value){energy=Math.max(0.12,Math.min(1.0,value));repaint();}
         @Override protected void paintComponent(Graphics raw){
             super.paintComponent(raw);Graphics2D g=(Graphics2D)raw.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
