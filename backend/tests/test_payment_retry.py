@@ -55,3 +55,8 @@ def test_checkout_does_not_claim_success_before_provider_verification(tmp_path,m
     with dbmod.connect() as db:
         payment=db.execute("SELECT status FROM payments WHERE id=?",(created["id"],)).fetchone()
     assert payment["status"]=="PENDING"
+
+def test_provider_timeout_and_idempotency_conflict_are_retryable():
+    assert main.definitive_saspay_rejection("SASPAY_HTTP_400: invalid") is True
+    for code in (408,409,425,429,500,502,503,504):
+        assert main.definitive_saspay_rejection(f"SASPAY_HTTP_{code}: temporary") is False
