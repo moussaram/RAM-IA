@@ -713,7 +713,7 @@ async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|N
         response=await ai.agent_turn([{"role":"user","content":text_in[:6000]}],memory_context=context,user_id=owner)
         answer=response.get("content","") or "Je n’ai pas obtenu de réponse."
         if response.get("actions"):
-            answer+="\\n\\nJ’ai préparé une action. Pour la vérifier et la confirmer, ouvre l’application RAM IA."
+            answer+="\n\nJ’ai préparé une action. Pour la vérifier et la confirmer, ouvre l’application RAM IA."
         await asyncio.to_thread(_telegram_send,chat_id,answer)
     except Exception:
         await asyncio.to_thread(_telegram_send,chat_id,"Je rencontre un problème technique. Réessaie depuis l’application RAM IA.")
