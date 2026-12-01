@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.AlertDialog
@@ -23,25 +23,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moussaram.jarvis.ui.components.JarvisMicBar
 import com.moussaram.jarvis.ui.components.JarvisOrb
-import com.moussaram.jarvis.ui.components.JarvisTitle
-import com.moussaram.jarvis.ui.components.JarvisWaveform
-import com.moussaram.jarvis.ui.state.AssistantState
 import com.moussaram.jarvis.ui.state.RamUiState
 import com.moussaram.jarvis.ui.state.RamViewModel
-import com.moussaram.jarvis.ui.theme.RamColors
 import com.moussaram.jarvis.ui.theme.RamTheme
 
-/** Écran avec logique : gère la permission micro puis délègue au ViewModel. */
 @Composable
 fun JarvisScreen(viewModel: RamViewModel) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -84,51 +79,42 @@ fun JarvisScreen(viewModel: RamViewModel) {
     }
 }
 
-/** Écran sans état : facile à prévisualiser et à tester. */
 @Composable
 fun JarvisContent(ui: RamUiState, onMicClick: () -> Unit) {
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(RamColors.BgDeep, RamColors.Bg, RamColors.BgDeep))),
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF00111F), Color(0xFF000914), Color(0xFF00040A)))
+        )
     ) {
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            JarvisTitle(Modifier.padding(top = 24.dp))
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.35f))
             JarvisOrb(ui.state, ui.amplitude, Modifier.fillMaxWidth().aspectRatio(1f))
+            Spacer(Modifier.weight(0.28f))
             Text(
-                text = ui.caption.ifEmpty { defaultCaption(ui.state) },
-                color = if (ui.state == AssistantState.ERROR) RamColors.Danger else RamColors.TextSoft,
-                fontSize = 15.sp,
+                text = when (ui.state) {
+                    com.moussaram.jarvis.ui.state.AssistantState.IDLE -> "Touchez le micro pour parler"
+                    com.moussaram.jarvis.ui.state.AssistantState.LISTENING -> "ÉCOUTE EN COURS"
+                    com.moussaram.jarvis.ui.state.AssistantState.THINKING -> "TRAITEMENT EN COURS"
+                    com.moussaram.jarvis.ui.state.AssistantState.SPEAKING -> "RAM IA VOUS RÉPOND"
+                    com.moussaram.jarvis.ui.state.AssistantState.ERROR -> ui.caption.ifEmpty { "Une erreur est survenue" }
+                },
+                color = Color(0xFF9BC9E8),
+                fontSize = 11.sp,
+                letterSpacing = 2.sp,
                 textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 60.dp).padding(horizontal = 12.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.weight(1f))
-            JarvisWaveform(ui.state, ui.amplitude, Modifier.fillMaxWidth().height(150.dp))
-            JarvisMicBar(ui.state, onMicClick, Modifier.padding(vertical = 16.dp))
+            JarvisMicBar(ui.state, onMicClick, Modifier.padding(top = 20.dp, bottom = 18.dp))
+            Spacer(Modifier.weight(0.18f))
         }
     }
 }
 
-private fun defaultCaption(state: AssistantState) = when (state) {
-    AssistantState.IDLE -> "Appuyez sur le micro pour parler"
-    AssistantState.LISTENING -> "Je vous écoute…"
-    AssistantState.THINKING -> "Je réfléchis…"
-    AssistantState.SPEAKING -> ""
-    AssistantState.ERROR -> "Une erreur est survenue"
-}
-
-@Preview(showBackground = true, widthDp = 384, heightDp = 800)
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 384, heightDp = 800)
 @Composable
 private fun PreviewIdle() = RamTheme { JarvisContent(RamUiState()) {} }
-
-@Preview(showBackground = true, widthDp = 384, heightDp = 800)
-@Composable
-private fun PreviewSpeaking() = RamTheme {
-    JarvisContent(RamUiState(AssistantState.SPEAKING, 0.7f, "Il fait 31 degrés à Cotonou.")) {}
-}
