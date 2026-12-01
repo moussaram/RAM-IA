@@ -18,4 +18,14 @@ CAPABILITIES={
  "telegram_gateway":{"available_on":["android","windows","macos","web"],"server":True},
 }
 def capability_manifest()->dict:
-    return {"version":1,"capabilities":CAPABILITIES}
+    return {
+        "version": 1,
+        "availability_semantics": "available_on indique les clients autorisés à consommer l'API ; cela ne certifie pas que leur interface native est déjà intégrée.",
+        "client_ui_status": {
+            "android": "partial",
+            "windows": "not_verified",
+            "macos": "not_verified",
+            "web": "not_verified",
+        },
+        "capabilities": CAPABILITIES,
+    }
