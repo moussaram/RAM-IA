@@ -1,5 +1,5 @@
 (() => {
-  const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '/api').replace(/\/$/, '');
+  const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '').replace(/\/$/, '');
   const plan = new URLSearchParams(location.search).get('plan');
   let deviceId = localStorage.getItem('ramia_web_device_id');
   if (!deviceId) {
@@ -20,6 +20,26 @@
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'La demande a échoué. Vérifiez les informations et réessayez.');
     return result;
+  }
+  document.querySelectorAll('[data-oauth-provider]').forEach(link => {
+    const provider = link.dataset.oauthProvider;
+    link.href = `${apiBase}/auth/oauth/${encodeURIComponent(provider)}`;
+  });
+  const oauthCode = new URLSearchParams(location.search).get('oauth_code');
+  if (oauthCode) {
+    const status = document.querySelector('.auth-status');
+    if (status) { status.className='auth-status'; status.textContent='Finalisation de la connexion sécurisée…'; }
+    const cleanUrl = new URL(location.href);
+    cleanUrl.searchParams.delete('oauth_code');
+    history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    post('/auth/oauth/exchange', {code:oauthCode,device_id:deviceId}).then(tokens => {
+      sessionStorage.setItem('ramia_access_token', tokens.access_token);
+      sessionStorage.setItem('ramia_refresh_token', tokens.refresh_token);
+      if (status) { status.classList.add('ok'); status.textContent='Connexion réussie. Ouverture de RAM IA…'; }
+      location.assign('/assistant/');
+    }).catch(error => {
+      if (status) status.textContent=error.message;
+    });
   }
   const login = document.querySelector('#login-form');
   if (login) login.addEventListener('submit', async event => {
