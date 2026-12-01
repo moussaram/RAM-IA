@@ -87,7 +87,102 @@ public final class RamDesktopMain {
     private String actionDescription(String action,Map<String,Object> p){return switch(action){case "phone.app.open"->"Ouvrir l’application prise en charge : "+p.get("app")+" ?";case "phone.settings.open","phone.settings.open_wifi"->"Ouvrir les réglages système "+p.getOrDefault("section","Wi-Fi")+" ? Tu effectueras toi-même la modification.";case "web.open"->"Ouvrir cette adresse HTTPS dans le navigateur :\\n"+p.get("url");case "phone.call.prepare"->"Ouvrir le gestionnaire d’appel avec ce numéro ? RAM ne passera pas l’appel.";case "whatsapp.message.prepare"->"Préparer un message WhatsApp ? Le texte sera prérempli, mais ne sera pas envoyé par RAM.";case "social.post.prepare"->"Copier le brouillon et ouvrir le réseau social ? RAM ne publiera rien.";case "social.comment.prepare"->"Copier le commentaire et ouvrir sa page ? RAM ne publiera rien.";case "phone.screen.read"->"Cette version desktop ne peut pas lire le contenu global de l’écran.";case "web.browser.mission"->"Lancer une mission dans le navigateur distant RAM ? Les actions sensibles demanderont une confirmation supplémentaire.";default->"Action non reconnue : "+action+". Continuer ?";};}
     private String executeLocalAction(String action,Map<String,Object> p)throws Exception{return switch(action){case "phone.app.open"->systemActions.openApp(Objects.toString(p.get("app"),""));case "phone.settings.open_wifi"->systemActions.systemOperations("wifi");case "phone.settings.open"->systemActions.systemOperations(Objects.toString(p.get("section"),"main"));case "web.open"->systemActions.openUrl(Objects.toString(p.get("url"),""));case "phone.call.prepare"->{String n=Objects.toString(p.get("number"),"");if(!n.matches("[+0-9(). -]{3,32}"))throw new IllegalArgumentException("Numéro absent ou invalide.");if(!Desktop.isDesktopSupported()||!Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))throw new UnsupportedOperationException("Aucun gestionnaire d’appel desktop n’est disponible.");Desktop.getDesktop().browse(URI.create("tel:"+java.net.URLEncoder.encode(n,java.nio.charset.StandardCharsets.UTF_8)));yield "Demande transmise au gestionnaire tel: du système. RAM n’a pas passé l’appel.";}case "whatsapp.message.prepare"->{String phone=Objects.toString(p.get("phone"),"").replaceAll("\\D","");String text=Objects.toString(p.get("text"),"");if(phone.length()<7||phone.length()>15||text.isBlank()||text.length()>4000)throw new IllegalArgumentException("Numéro ou texte WhatsApp invalide.");yield systemActions.openUrl("https://wa.me/"+phone+"?text="+java.net.URLEncoder.encode(text,java.nio.charset.StandardCharsets.UTF_8));}case "social.post.prepare"->{String app=Objects.toString(p.get("platform"),"");String text=Objects.toString(p.get("text"),"");if(text.isBlank()||text.length()>4000)throw new IllegalArgumentException("Brouillon vide ou trop long.");Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text),null);yield systemActions.openUrl(SystemActions.appUrl(app))+" Brouillon copié; vérifie-le et publie toi-même.";}case "social.comment.prepare"->{String url=SystemActions.https(Objects.toString(p.get("url"),""));String text=Objects.toString(p.get("text"),"");if(text.isBlank()||text.length()>4000)throw new IllegalArgumentException("Commentaire vide ou trop long.");Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(text),null);yield systemActions.openUrl(url)+" Commentaire copié; colle-le et publie toi-même.";}case "phone.screen.read"->"Lecture globale d’écran indisponible sur Windows/macOS; aucune donnée d’écran n’a été lue.";default->throw new UnsupportedOperationException("Capacité non disponible dans cette version desktop : "+action);};}
     private Map<String,Object> runBrowserMissionBlocking(String mission)throws Exception{Map<String,Object> r=api.browserMission(mission);while("needs_confirmation".equals(r.get("status"))){boolean yes=JOptionPane.showConfirmDialog(frame,Objects.toString(r.get("preview"),Objects.toString(r.get("content"),"Autoriser cette action Web ?")),"Confirmation Web RAM IA",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION;r=api.confirmBrowser(Objects.toString(r.get("session_id"),""),yes);if(!yes)break;}return r;}
-    private void navigate(String item){status.setText(item+" : fonctionnalité disponible selon les capacités du serveur.");}
+    private void navigate(String item){
+        if("Assistant".equals(item)){showAssistant();return;}
+        switch(item){
+            case "Historique" -> loadRowsPage(item,api::conversations);
+            case "Tâches" -> loadRowsPage(item,api::tasks);
+            case "Automatisations" -> loadRowsPage(item,api::automations);
+            case "Mémoires" -> showMemoriesPage();
+            case "Vision" -> showVisionPage();
+            case "Web Agent" -> showWebAgentPage();
+            case "Profil" -> loadDetailPage(item,api::me);
+            case "Abonnement" -> showSubscriptionPage();
+            case "Paramètres" -> showSettingsPage();
+            default -> status.setText("Page inconnue : "+item);
+        }
+    }
+    private JPanel pagePanel(String heading){
+        content.removeAll();
+        JPanel page=new JPanel(new BorderLayout(10,10));page.setBackground(BG);
+        JLabel title=new JLabel(heading);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,18));
+        page.add(title,BorderLayout.NORTH);content.add(page,BorderLayout.CENTER);content.revalidate();content.repaint();return page;
+    }
+    private void loadRowsPage(String heading,java.util.concurrent.Callable<Map<String,Object>> fetch){
+        JPanel page=pagePanel(heading);JLabel state=new JLabel("Chargement…");state.setForeground(MUTED);page.add(state,BorderLayout.CENTER);
+        new SwingWorker<Map<String,Object>,Void>(){
+            protected Map<String,Object> doInBackground()throws Exception{return fetch.call();}
+            protected void done(){try{
+                Map<String,Object> result=get();List<Object> rows=Json.arr(result.get("items"));
+                JPanel list=new JPanel();list.setBackground(BG);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));
+                if(rows.isEmpty()){JLabel empty=new JLabel("Aucun élément enregistré.");empty.setForeground(MUTED);list.add(empty);}
+                for(Object value:rows){Map<String,Object> row=Json.obj(value);String summary=Objects.toString(row.getOrDefault("title",row.getOrDefault("name",row.getOrDefault("intent",row.getOrDefault("content",row.getOrDefault("id","Élément"))))));
+                    if("Historique".equals(heading)){JButton open=button(summary+"  ·  "+Objects.toString(row.get("updated_at"),""));open.setAlignmentX(Component.LEFT_ALIGNMENT);open.addActionListener(e->openConversation(Objects.toString(row.get("id"),"")));list.add(open);}
+                    else {JTextArea detail=new JTextArea(Json.stringify(row));detail.setEditable(false);detail.setLineWrap(true);detail.setWrapStyleWord(true);detail.setBackground(PANEL);detail.setForeground(GREEN);detail.setBorder(BorderFactory.createEmptyBorder(9,10,9,10));detail.setMaximumSize(new Dimension(Integer.MAX_VALUE,110));list.add(detail);list.add(Box.createVerticalStrut(8));}
+                }
+                page.remove(state);page.add(new JScrollPane(list),BorderLayout.CENTER);page.revalidate();page.repaint();
+            }catch(Exception e){state.setText(error(e));}}
+        }.execute();
+    }
+    private void openConversation(String id){
+        if(id.isBlank())return;status.setText("Chargement de la conversation…");
+        new SwingWorker<Map<String,Object>,Void>(){
+            protected Map<String,Object> doInBackground()throws Exception{return api.conversation(id);}
+            protected void done(){try{Map<String,Object> data=get();JPanel page=pagePanel(Objects.toString(data.get("title"),"Historique"));JTextArea transcriptView=new JTextArea();transcriptView.setEditable(false);transcriptView.setLineWrap(true);transcriptView.setWrapStyleWord(true);transcriptView.setBackground(BG);transcriptView.setForeground(GREEN);
+                for(Object value:Json.arr(data.get("messages"))){Map<String,Object> message=Json.obj(value);transcriptView.append(("user".equals(message.get("role"))?"TOI":"RAM")+"\\n"+Objects.toString(message.get("content"),"")+"\\n\\n");}
+                page.add(new JScrollPane(transcriptView),BorderLayout.CENTER);JButton back=button("Retour à l’historique");back.addActionListener(e->navigate("Historique"));page.add(back,BorderLayout.SOUTH);
+            }catch(Exception e){status.setText(error(e));}}
+        }.execute();
+    }
+    private void showMemoriesPage(){
+        JPanel page=pagePanel("Mémoires");JPanel top=new JPanel(new BorderLayout(8,0));top.setOpaque(false);JTextField value=new JTextField();value.setToolTipText("Nouvelle mémoire");JButton add=button("Ajouter");top.add(value,BorderLayout.CENTER);top.add(add,BorderLayout.EAST);page.add(top,BorderLayout.NORTH);
+        JPanel list=new JPanel();list.setBackground(BG);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));page.add(new JScrollPane(list),BorderLayout.CENTER);
+        Runnable reload=()->{list.removeAll();JLabel loading=new JLabel("Chargement des mémoires…");loading.setForeground(MUTED);list.add(loading);list.revalidate();list.repaint();
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.memories();}
+                protected void done(){try{Map<String,Object> data=get();list.removeAll();List<Object> rows=Json.arr(data.get("items"));if(rows.isEmpty()){JLabel empty=new JLabel("Aucune mémoire enregistrée.");empty.setForeground(MUTED);list.add(empty);}
+                    for(Object entry:rows){Map<String,Object> memory=Json.obj(entry);String id=Objects.toString(memory.get("id"),"");JTextArea editor=new JTextArea(Objects.toString(memory.get("content"),""),3,40);editor.setLineWrap(true);editor.setWrapStyleWord(true);editor.setBackground(PANEL);editor.setForeground(GREEN);
+                        JPanel card=new JPanel(new BorderLayout(6,6));card.setBackground(BG);JPanel buttons=new JPanel(new FlowLayout(FlowLayout.LEFT));buttons.setOpaque(false);JButton save=button("Enregistrer"),remove=button("Supprimer");save.addActionListener(e->run(status,()->{api.updateMemory(id,editor.getText());return "Mémoire mise à jour.";},(Runnable)null));remove.addActionListener(e->run(status,()->{api.deleteMemory(id);return "Mémoire supprimée.";},()->reload.run()));buttons.add(save);buttons.add(remove);card.add(editor,BorderLayout.CENTER);card.add(buttons,BorderLayout.SOUTH);card.setMaximumSize(new Dimension(Integer.MAX_VALUE,150));list.add(card);list.add(Box.createVerticalStrut(8));}
+                    list.revalidate();list.repaint();
+                }catch(Exception e){list.removeAll();JLabel failed=new JLabel(error(e));failed.setForeground(new Color(255,189,112));list.add(failed);list.revalidate();}}
+            }.execute();};
+        add.addActionListener(e->{String text=value.getText().trim();if(text.isEmpty())return;add.setEnabled(false);new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.addMemory(text);}protected void done(){add.setEnabled(true);try{get();value.setText("");reload.run();}catch(Exception ex){status.setText(error(ex));}}}.execute();});
+        reload.run();
+    }
+    private void showVisionPage(){
+        JPanel page=pagePanel("Vision");JPanel controls=new JPanel(new BorderLayout(8,8));controls.setOpaque(false);JTextField question=new JTextField("Analyse cette image et décris ce qui est visible.");JButton choose=button("Choisir une image et analyser");JLabel selected=new JLabel("Aucune image sélectionnée.");selected.setForeground(MUTED);controls.add(question,BorderLayout.NORTH);controls.add(selected,BorderLayout.CENTER);controls.add(choose,BorderLayout.SOUTH);page.add(controls,BorderLayout.NORTH);
+        JTextArea result=new JTextArea();result.setEditable(false);result.setLineWrap(true);result.setWrapStyleWord(true);result.setBackground(BG);result.setForeground(GREEN);page.add(new JScrollPane(result),BorderLayout.CENTER);
+        choose.addActionListener(e->{JFileChooser chooser=new JFileChooser();if(chooser.showOpenDialog(frame)!=JFileChooser.APPROVE_OPTION)return;File file=chooser.getSelectedFile();String name=file.getName().toLowerCase(Locale.ROOT);String mime=name.endsWith(".png")?"image/png":(name.endsWith(".webp")?"image/webp":(name.endsWith(".jpg")||name.endsWith(".jpeg")?"image/jpeg":""));
+            if(mime.isEmpty()||file.length()>8L*1024*1024){status.setText("Choisis une image JPEG, PNG ou WebP de 8 Mo maximum.");return;}
+            if(JOptionPane.showConfirmDialog(frame,"Cette image sera envoyée au backend pour analyse. Continuer ?","Consentement Vision",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+            choose.setEnabled(false);selected.setText(file.getName());result.setText("Analyse en cours…");
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.analyzeVision(Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file.toPath())),mime,question.getText());}
+                protected void done(){choose.setEnabled(true);try{result.setText(Json.stringify(get()));}catch(Exception ex){result.setText(error(ex));}}}.execute();
+        });
+    }
+    private void showWebAgentPage(){
+        JPanel page=pagePanel("Web Agent");JTextArea mission=new JTextArea(4,50);mission.setLineWrap(true);mission.setWrapStyleWord(true);mission.setBackground(PANEL);mission.setForeground(GREEN);mission.setText("Recherche des informations utiles sur le Web…");JButton start=button("Démarrer la mission");JTextArea output=new JTextArea();output.setEditable(false);output.setLineWrap(true);output.setWrapStyleWord(true);output.setBackground(BG);output.setForeground(GREEN);
+        JPanel top=new JPanel(new BorderLayout(8,8));top.setOpaque(false);top.add(new JScrollPane(mission),BorderLayout.CENTER);top.add(start,BorderLayout.SOUTH);page.add(top,BorderLayout.NORTH);page.add(new JScrollPane(output),BorderLayout.CENTER);
+        start.addActionListener(e->{String request=mission.getText().trim();if(request.isEmpty())return;if(JOptionPane.showConfirmDialog(frame,"Le navigateur RAM visitera des sites publics. Les actions importantes demanderont une confirmation. Continuer ?","Confirmer la mission Web",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;start.setEnabled(false);output.setText("Mission en cours…");
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return runBrowserMissionBlocking(request);}
+                protected void done(){start.setEnabled(true);try{Map<String,Object> result=get();output.setText(Objects.toString(result.get("content"),Json.stringify(result))+"\\n\\nÉtat : "+Objects.toString(result.get("status"),"inconnu"));}catch(Exception ex){output.setText(error(ex));}}}.execute();
+        });
+    }
+    private void showSubscriptionPage(){
+        JPanel page=pagePanel("Abonnement");JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);page.add(details,BorderLayout.CENTER);
+        new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{Map<String,Object> subscription=api.subscription();Map<String,Object> usage=api.usage();return DesktopApi.map("subscription",subscription,"usage",usage);}
+            protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();
+    }
+    private void loadDetailPage(String heading,java.util.concurrent.Callable<Map<String,Object>> fetch){
+        JPanel page=pagePanel(heading);JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);page.add(new JScrollPane(details),BorderLayout.CENTER);
+        new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return fetch.call();}protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();
+    }
+    private void showSettingsPage(){
+        JPanel page=pagePanel("Paramètres");JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"));JButton save=button("Enregistrer l’URL HTTPS");JButton logout=button("Déconnexion");
+        JPanel form=new JPanel(new BorderLayout(8,8));form.setOpaque(false);form.add(new JLabel("Adresse HTTPS du backend RAM IA"),BorderLayout.NORTH);form.add(base,BorderLayout.CENTER);JPanel buttons=new JPanel(new FlowLayout(FlowLayout.LEFT));buttons.setOpaque(false);buttons.add(save);buttons.add(logout);form.add(buttons,BorderLayout.SOUTH);page.add(form,BorderLayout.NORTH);
+        save.addActionListener(e->{try{api.setBase(base.getText());status.setText("Adresse API mise à jour pour cette session.");}catch(Exception ex){status.setText(error(ex));}});
+        logout.addActionListener(e->{try{api.logout();}catch(Exception ignored){}showLogin();});
+    }
+
     private void refreshUsage(){new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.usage();}protected void done(){try{Map<String,Object> r=get();usage.setText(Objects.toString(r.get("plan"),"—")+" · "+Objects.toString(r.get("used"),"—")+"/"+Objects.toString(r.get("limit"),"—"));}catch(Exception e){status.setText(error(e));}}}.execute();}
     private void run(JLabel target,java.util.concurrent.Callable<String> work,Runnable success){run(target,work,success==null?null:s->success.run());}
     private void run(JLabel target,java.util.concurrent.Callable<String> work,java.util.function.Consumer<String> success){target.setText("Traitement…");new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return work.call();}protected void done(){try{target.setText(get());if(success!=null)success.accept(target.getText());}catch(Exception e){target.setText(error(e));}}}.execute();}
