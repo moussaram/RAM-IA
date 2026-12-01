@@ -77,6 +77,16 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
     fun paymentMessage(payment: JSONObject) {
         val state=payment.optString("status","PENDING")
         paymentId=payment.optString("id",paymentId)
+        val storedMethod=payment.optString("method")
+        if(storedMethod=="momo"||storedMethod=="card") method=storedMethod
+        val storedCountry=payment.optString("country_code")
+        val storedNetwork=payment.optString("network")
+        if(storedCountry.isNotBlank()) {
+            countryCode=storedCountry
+            if(countries.none { it.code==storedCountry } && storedNetwork.isNotBlank())
+                countries=countries+PaymentCountry(storedCountry,storedCountry,listOf(storedNetwork to storedNetwork))
+        }
+        if(storedNetwork.isNotBlank()&&storedNetwork!="card") network=storedNetwork
         retryRequired=payment.optBoolean("retry_required",false)
         checkoutUrl=payment.optString("checkout_url","")
         status=when(state) {
@@ -175,20 +185,20 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
             Text(status, color = RamColors.TerminalGreen.copy(alpha = 0.78f), modifier = Modifier.padding(vertical = 10.dp))
             Text("Choisissez un moyen de paiement", color = RamColors.TerminalGreen)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = method == "momo", onClick = { method = "momo" }, label = { Text("Mobile Money") }, modifier = Modifier.padding(end = 8.dp))
-                FilterChip(selected = method == "card", onClick = { method = "card" }, label = { Text("Carte · 40 USD") })
+                FilterChip(selected = method == "momo", enabled=paymentId.isBlank(), onClick = { method = "momo" }, label = { Text("Mobile Money") }, modifier = Modifier.padding(end = 8.dp))
+                FilterChip(selected = method == "card", enabled=paymentId.isBlank(), onClick = { method = "card" }, label = { Text("Carte · 40 USD") })
             }
             if (method == "momo") {
                 Text("Pays", color = RamColors.TerminalGreen.copy(alpha = 0.78f), modifier = Modifier.padding(top = 8.dp))
                 Box {
-                    OutlinedButton(onClick={countryMenu=true},modifier=Modifier.fillMaxWidth()) { Text(selectedCountry?.let { "${it.name} (${it.code})" } ?: "Choisir un pays") }
+                    OutlinedButton(onClick={countryMenu=true},modifier=Modifier.fillMaxWidth(),enabled=paymentId.isBlank() && countries.isNotEmpty()) { Text(selectedCountry?.let { "${it.name} (${it.code})" } ?: "Choisir un pays") }
                     DropdownMenu(expanded=countryMenu,onDismissRequest={countryMenu=false}) {
                         countries.forEach { item -> DropdownMenuItem(text={Text("${item.name} (${item.code})")},onClick={countryMenu=false;countryCode=item.code;network=item.operators.firstOrNull()?.first.orEmpty()}) }
                     }
                 }
                 Text("Opérateur", color = RamColors.TerminalGreen.copy(alpha = 0.78f), modifier = Modifier.padding(top = 6.dp))
                 Box {
-                    OutlinedButton(onClick={networkMenu=true},modifier=Modifier.fillMaxWidth(),enabled=networkOptions.isNotEmpty()) { Text(networkOptions.firstOrNull { it.first==network }?.second ?: "Choisir un opérateur") }
+                    OutlinedButton(onClick={networkMenu=true},modifier=Modifier.fillMaxWidth(),enabled=paymentId.isBlank() && networkOptions.isNotEmpty()) { Text(networkOptions.firstOrNull { it.first==network }?.second ?: "Choisir un opérateur") }
                     DropdownMenu(expanded=networkMenu,onDismissRequest={networkMenu=false}) {
                         networkOptions.forEach { item -> DropdownMenuItem(text={Text(item.second)},onClick={networkMenu=false;network=item.first}) }
                     }
