@@ -8,13 +8,14 @@ android {
     namespace = "com.ramia.app"
     compileSdk = 36
     val configuredApiUrl = providers.gradleProperty("ramiaApiBaseUrl").orElse("https://api.ramia.invalid").get()
+    val escapedApiUrl = configuredApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")
     defaultConfig {
         applicationId = "com.ramia.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "RAMIA_API_BASE_URL", "\"\u0024{configuredApiUrl.replace("\\\\", "\\\\\\\\").replace("\"", "\\\\"")}\"")
+        buildConfigField("String", "RAMIA_API_BASE_URL", "\"$escapedApiUrl\"")
     }
     buildFeatures {
         compose = true
