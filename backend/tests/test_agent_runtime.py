@@ -64,7 +64,7 @@ def test_central_tool_registry_is_strict_and_account_scoped(runtime_env):
     assert "python-helper" in result["result"]["skills"]
     other=agent_tools.execute("skills_search",{"query":"python tests"},b)
     assert other["ok"] is True
-    assert other["result"]["skills"] == ""
+    assert other["result"]["skills"] == "[]"
     rejected=agent_tools.execute("workspace_read",{"path":"../../etc/passwd"},a)
     assert rejected["ok"] is False
     unknown=agent_tools.execute("run_shell",{"command":"id"},a)
