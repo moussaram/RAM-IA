@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 import hmac
+import secrets
 import re
 import jwt
 from authlib.integrations.starlette_client import OAuth
@@ -76,7 +77,7 @@ def get_oauth_client(provider: str):
 
 async def authorize_redirect(client, request: Request, redirect_uri: str, provider: str):
     if provider == "apple":
-        nonce = __import__("secrets").token_urlsafe(32)
+        nonce = secrets.token_urlsafe(32)
         request.session["apple_oauth_nonce"] = nonce
         return await client.authorize_redirect(
             request,
