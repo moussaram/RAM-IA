@@ -2,11 +2,14 @@
 import asyncio, base64, binascii, hashlib, hmac, json, logging, re, secrets, time, uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request, Form
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from starlette.middleware.sessions import SessionMiddleware
+from fastapi.responses import RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 from fastapi.responses import RedirectResponse
 from .config import settings
@@ -19,9 +22,12 @@ from .browser_agent import BrowserAgent
 from .memory import retrieve_context
 from .saspay import SasPayClient, SasPayError
 from .oauth import get_oauth_client, authorize_redirect, verified_identity
+from .oauth import get_oauth_client, authorize_redirect, verified_identity
 
 logger=logging.getLogger("ramia.api")
+logger=logging.getLogger("ramia.api")
 app=FastAPI(title="RAM IA API",version="0.1.0")
+app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or "oauth-disabled-without-jwt-secret", same_site="none", https_only=True)
 app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or "oauth-disabled-without-jwt-secret", same_site="none", https_only=True)
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
@@ -87,6 +93,147 @@ def record_auth_attempt(action,subject,succeeded):
     with connect() as db:
         db.execute("INSERT INTO auth_attempts VALUES(?,?,?,?,?)",(uid(),hashed,action,int(succeeded),stamp))
         db.execute("DELETE FROM auth_attempts WHERE attempted_at<?",(stamp-30*86400,))
+def check_request_limit(action,subject,limit,window_seconds):
+    """Rate-limit all requests for an action, independently of success or failure."""
+    hashed=hash_subject(subject); cutoff=int(time.time())-window_seconds
+    with connect() as db:
+        count=db.execute("SELECT COUNT(*) AS n FROM auth_attempts WHERE subject_hash=? AND action=? AND attempted_at>=?",(hashed,action,cutoff)).fetchone()['n']
+    if count>=limit: raise HTTPException(429,"Trop de demandes. Réessayez plus tard.")
+    record_auth_attempt(action,subject,True)
+def get_or_create_oauth_user(identity):
+    provider=identity["provider"]
+    subject=identity["subject"]
+    email=identity["email"].strip().lower()
+    if provider not in {"google", "github", "apple"}:
+        raise HTTPException(400, "Fournisseur de connexion non pris en charge.")
+    if not subject or len(subject) > 255:
+        raise HTTPException(403, "Identifiant du fournisseur invalide.")
+    if not identity.get("email_verified") or not email or len(email)>320:
+        raise HTTPException(403,"Une adresse e-mail vérifiée est nécessaire.")
+
+    # A verified provider email may complete an unverified email registration,
+    # but it must never revive a suspended, blocked, or deleted RAM IA account.
+    linkable_statuses = {"email_pending_verification", "email_verified", "account_active"}
+    stamp=now()
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        linked=db.execute(
+            "SELECT u.id, u.account_status FROM oauth_accounts a "
+            "JOIN users u ON u.id=a.user_id "
+            "WHERE a.provider=? AND a.provider_subject=?",
+            (provider,subject),
+        ).fetchone()
+
+        if linked:
+            if linked["account_status"] not in linkable_statuses:
+                raise HTTPException(403, "Ce compte RAM IA est suspendu ou désactivé. Contactez l’assistance.")
+            user_id=linked["id"]
+        else:
+            existing=db.execute(
+                "SELECT id,account_status FROM users WHERE email=? COLLATE NOCASE",
+                (email,),
+            ).fetchone()
+            if existing:
+                if existing["account_status"] not in linkable_statuses:
+                    raise HTTPException(403, "Cette adresse est associée à un compte RAM IA suspendu ou désactivé.")
+                user_id=existing["id"]
+            else:
+                display_name=(identity.get("name") or email.split("@",1)[0]).strip()[:100] or "Utilisateur RAM IA"
+                base=re.sub(r"[^a-zA-Z0-9_.-]+","-",email.split("@",1)[0]).strip("._-").lower() or "ramia-user"
+                username=(base[:22]+"-"+secrets.token_hex(4))[:32]
+                user_id=uid()
+                db.execute(
+                    "INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+                    (user_id,display_name,username,email,hash_password(secrets.token_urlsafe(48)),"account_active",stamp),
+                )
+                db.execute(
+                    "INSERT INTO subscriptions(id,user_id,plan,status) VALUES(?,?,?,?)",
+                    (uid(),user_id,"FREE","FREE"),
+                )
+
+            db.execute(
+                "INSERT INTO oauth_accounts(provider,provider_subject,user_id,created_at) VALUES(?,?,?,?)",
+                (provider,subject,user_id,stamp),
+            )
+
+        # Verified OAuth identity may complete a pending email registration.
+        # Only the three explicitly linkable states can reach this update.
+        if linked and linked["account_status"] != "account_active":
+            db.execute("UPDATE users SET account_status='account_active' WHERE id=?", (user_id,))
+        elif not linked and existing and existing["account_status"] != "account_active":
+            db.execute("UPDATE users SET account_status='account_active' WHERE id=?", (user_id,))
+    return user_id
+
+@app.get('/auth/oauth/{provider}')
+async def oauth_start(provider:str, request:Request):
+    if len(settings.jwt_secret.encode())<32:
+        raise HTTPException(503,"RAMIA_JWT_SECRET (32 caractères minimum) doit être configuré.")
+    if not settings.oauth_api_public_url.startswith("https://") or not settings.oauth_web_base_url.startswith("https://"):
+        raise HTTPException(503,"Les URL publiques OAuth de l’API et du site doivent utiliser HTTPS.")
+    host=request.client.host if request.client else "unknown"
+    check_request_limit("oauth_start",f"{provider}:{host}",15,900)
+    client=get_oauth_client(provider)
+    callback=f"{settings.oauth_api_public_url}/auth/oauth/{provider}/callback"
+    return await authorize_redirect(client,request,callback,provider)
+
+@app.get('/auth/oauth/{provider}/callback')
+@app.post('/auth/oauth/{provider}/callback')
+async def oauth_callback(provider:str, request:Request):
+    client=get_oauth_client(provider)
+    try:
+        oauth_request=request
+        apple_user=None
+        if provider=="apple" and request.method=="POST":
+            form=await request.form()
+            if form.get("error"):
+                raise HTTPException(400,"La connexion Apple a été annulée ou refusée.")
+            params={key:form.get(key) for key in ("code","state") if form.get(key)}
+            if not params.get("code") or not params.get("state"):
+                raise HTTPException(400,"Réponse Apple incomplète.")
+            if form.get("user"):
+                try:
+                    apple_user=json.loads(form.get("user"))
+                except (TypeError, ValueError):
+                    apple_user=None
+            # Authlib's Starlette callback reads code/state from query_params;
+            # Apple sends them as application/x-www-form-urlencoded in form_post.
+            scope=dict(request.scope)
+            scope["method"]="GET"
+            scope["query_string"]=urlencode(params).encode()
+            oauth_request=Request(scope,receive=request.receive)
+        token=await client.authorize_access_token(oauth_request)
+        if apple_user:
+            token["apple_user"]=apple_user
+        identity=await verified_identity(client,oauth_request,provider,token)
+        user_id=get_or_create_oauth_user(identity)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("OAuth callback failed for provider %s",provider)
+        raise HTTPException(401,"La connexion avec ce fournisseur a échoué. Réessayez.") from exc
+    code=secrets.token_urlsafe(36)
+    with connect() as db:
+        db.execute("INSERT INTO oauth_login_codes(code_hash,user_id,expires_at,used_at) VALUES(?,?,?,NULL)",(token_hash(code),user_id,int(time.time())+180))
+    target=f"{settings.oauth_web_base_url}/connexion/?{urlencode({'oauth_code':code})}"
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(target,status_code=303)
+
+@app.post('/auth/oauth/exchange')
+def oauth_exchange(x:OAuthExchangeIn):
+    check_request_limit("oauth_exchange",hashlib.sha256(x.code.encode()).hexdigest(),8,900)
+    stamp=int(time.time())
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT user_id,expires_at,used_at FROM oauth_login_codes WHERE code_hash=?",(token_hash(x.code),)).fetchone()
+        if not row or row["used_at"] is not None or row["expires_at"]<stamp:
+            raise HTTPException(400,"Le lien de connexion a expiré ou a déjà été utilisé.")
+        changed=db.execute("UPDATE oauth_login_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>=?",(stamp,token_hash(x.code),stamp))
+        if changed.rowcount!=1:
+            raise HTTPException(400,"Le lien de connexion a déjà été utilisé.")
+        result=session(db,row["user_id"],x.device_id)
+        db.execute("DELETE FROM oauth_login_codes WHERE expires_at<? OR used_at IS NOT NULL",(stamp-86400,))
+        return result
+
 def check_request_limit(action,subject,limit,window_seconds):
     """Rate-limit all requests for an action, independently of success or failure."""
     hashed=hash_subject(subject); cutoff=int(time.time())-window_seconds
