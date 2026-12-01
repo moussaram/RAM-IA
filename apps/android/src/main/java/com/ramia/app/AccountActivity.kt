@@ -79,6 +79,7 @@ private fun AccountScreen(onBack: () -> Unit) {
             },modifier=Modifier.align(Alignment.Start)) { Text(if(busy) "Patientez…" else when(stage){"register"->"Créer le compte";"verify"->"Vérifier l’email";"forgot"->"Envoyer le code";"reset"->"Réinitialiser le mot de passe";else->"Se connecter"}) }
             if(stage=="login") TextButton(enabled=!busy,onClick={stage="forgot";message="Saisis l’adresse du compte pour recevoir un code de réinitialisation."}) { Text("Mot de passe oublié ?") }
             if(stage=="forgot") TextButton(enabled=!busy,onClick={stage="login";message="Connexion au compte existant."}) { Text("Retour à la connexion") }
+            if(stage=="reset") TextButton(enabled=!busy,onClick={stage="login";code="";newPassword="";message="Connectez-vous avec votre mot de passe actuel."}) { Text("Retour à la connexion") }
             if(stage=="reset") TextButton(enabled=!busy,onClick={
                 busy=true
                 scope.launch { try { api.forgotPassword(email); message="Si un compte vérifié correspond à cette adresse, un nouveau code sera envoyé." } catch(e:Exception) { message=if(e is ApiException) e.message ?: "Erreur" else "Backend ou serveur email indisponible." }; busy=false }
