@@ -85,6 +85,8 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
             countryCode=storedCountry
             if(countries.none { it.code==storedCountry } && storedNetwork.isNotBlank())
                 countries=countries+PaymentCountry(storedCountry,storedCountry,listOf(storedNetwork to storedNetwork))
+            else if(storedNetwork.isNotBlank())
+                countries=countries.map { if(it.code==storedCountry && it.operators.none { op -> op.first==storedNetwork }) it.copy(operators=it.operators+(storedNetwork to storedNetwork)) else it }
         }
         if(storedNetwork.isNotBlank()&&storedNetwork!="card") network=storedNetwork
         retryRequired=payment.optBoolean("retry_required",false)
