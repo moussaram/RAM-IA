@@ -68,3 +68,6 @@ Les corrections FIX-001 et FIX-002 sont des modifications de code, pas des valid
 - Jobs Android, Windows, macOS et Linux : **ignorés volontairement** tant que `RAMIA_PLATFORM_BUILDS_ENABLED` n’est pas activé.
 - Les deux anciens bloqueurs de compilation (métadonnées Kotlin et syntaxe Java) ont reçu une correction source, mais ils ne sont pas encore déclarés résolus par compilation.
 - Les nouveaux parcours Android/desktop (Compose, Java Swing, WorkManager, permissions, audio, actions système) nécessitent encore une vérification sur leurs plateformes réelles.
+
+| FIX-014 | Haute fonctionnalité | Windows, macOS, Linux | Les clients desktop n’avaient pas de dictée ni de lecture vocale. Ajout d’une capture microphone explicite, d’un WAV PCM transmis à l’API de transcription et d’une lecture locale via System.Speech, say ou espeak/speech-dispatcher. | Code ajouté ; compatibilité micro/voix à vérifier sur chaque OS réel. |
+| FIX-015 | Haute fonctionnalité | Desktop | Les tours desktop n’envoyaient pas `conversation_id` au backend ; chaque message risquait donc de créer une conversation séparée. Le client transmet maintenant l’identifiant, préserve le transcript lors de la navigation et permet de démarrer/reprendre une conversation. | Correction source appliquée ; validation UI desktop différée à la compilation et au test réel. |
