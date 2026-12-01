@@ -691,17 +691,20 @@ async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|N
     text_in=message.get("text","")
     if chat.get("type") != "private": return {"ok":True,"ignored":"private_chats_only"}
     if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
-    if text_in.startswith("/pair "):
-        code=text_in.split(maxsplit=1)[1].strip().split("@",1)[0]
+    pair_command=re.match(r"^/pair(?:@[A-Za-z0-9_]+)?\\s+(.+)$",text_in.strip(),re.IGNORECASE)
+    if pair_command:
+        check_auth_limit("telegram_pair",chat_id,10,900)
+        code=pair_command.group(1).strip()
         with connect() as db:
             pairing=db.execute("SELECT user_id FROM telegram_pairings WHERE code_hash=? AND expires_at>=?",(hash_code(code),int(time.time()))).fetchone()
-            if not pairing:
-                owner=None
-            else:
-                owner=pairing["user_id"]
+            owner=pairing["user_id"] if pairing else None
+            if owner:
                 db.execute("INSERT INTO telegram_links(user_id,chat_id,linked_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,linked_at=excluded.linked_at",(owner,chat_id,now()))
                 db.execute("DELETE FROM telegram_pairings WHERE code_hash=?",(hash_code(code),))
-        await asyncio.to_thread(_telegram_send,chat_id,"Connexion réussie. Tu peux maintenant parler à RAM IA ici.")
+        record_auth_attempt("telegram_pair",chat_id,bool(owner))
+        reply=("Connexion réussie. Tu peux maintenant parler à RAM IA ici." if owner
+               else "Code de liaison invalide ou expiré. Génère un nouveau code depuis l’application RAM IA.")
+        await asyncio.to_thread(_telegram_send,chat_id,reply)
         return {"ok":True,"paired":bool(owner)}
     with connect() as db:
         linked=db.execute("SELECT user_id FROM telegram_links WHERE chat_id=?",(chat_id,)).fetchone()
@@ -761,11 +764,17 @@ def task(tid:str,u=Depends(user)):
 @app.post('/agent/tasks/{tid}/confirm')
 def confirm(tid:str,x:ConfirmIn,u=Depends(user)):
     with connect() as db:
-        r=db.execute("SELECT * FROM agent_tasks WHERE id=? AND user_id=?",(tid,u['id'])).fetchone()
+        db.execute("BEGIN IMMEDIATE")
+        r=db.execute("SELECT status FROM agent_tasks WHERE id=? AND user_id=?",(tid,u['id'])).fetchone()
         if not r: raise HTTPException(404,"Tâche introuvable")
+        # A REDIRECTED multi-step task may be resumed after the user completes
+        # the previous hand-off. Terminal states cannot be reopened.
+        if r['status'] not in ('PLANNED','REDIRECTED'):
+            raise HTTPException(409,"Cette tâche a déjà été confirmée, annulée ou terminée.")
         status='CONFIRMED' if x.confirmed else 'CANCELED'
-        db.execute("UPDATE agent_tasks SET status=? WHERE id=?",(status,tid))
-    return {"status":status,"message":"Le téléphone doit encore exécuter puis vérifier les actions."}
+        changed=db.execute("UPDATE agent_tasks SET status=? WHERE id=? AND user_id=? AND status IN ('PLANNED','REDIRECTED')",(status,tid,u['id']))
+        if changed.rowcount!=1: raise HTTPException(409,"L’état de la tâche a changé. Actualise puis réessaie.")
+    return {"status":status,"message":"La confirmation autorise le client RAM IA à traiter les étapes prévues."}
 @app.post('/agent/tasks/{tid}/logs',status_code=201)
 def log_action(tid:str,x:ActionLogIn,u=Depends(user)):
     with connect() as db:
