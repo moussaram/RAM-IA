@@ -26,6 +26,8 @@ Mise à jour : 1er décembre 2026. Les statuts décrivent le code présent sur l
 
 L’interface permet maintenant de créer et gérer des rappels planifiés. Le moteur serveur prend en charge l’action `notification.remind` avec déclencheurs ONCE, DELAY, DAILY, WEEKLY et MONTHLY. Cette fonction requiert un plan Ultra ou Agent et un worker backend actif. Ce n’est pas encore un moteur général d’automatisations multi-étapes, d’intégrations arbitraires ou de contrôle permanent des appareils.
 
+Le navigateur intégré Android désactive JavaScript et les cookies du navigateur personnel ; ses navigations HTTPS, liens et ressources distantes sont maintenant contrôlés par une politique DNS qui bloque les destinations privées et locales.
+
 Sur Android, les rappels quotidiens sont créés via le serveur. WorkManager vérifie la boîte persistante et affiche une notification locale, avec permission Android. Sur Web et desktop, la boîte est actualisée lorsque sa page est ouverte ; aucune notification push Web ou desktop n’est revendiquée.
 
 ## Voix
