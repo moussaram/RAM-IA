@@ -58,3 +58,13 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 ## Statut de validation
 
 Les corrections FIX-001 et FIX-002 sont des modifications de code, pas des validations de build. Aucun statut « fonctionne sur appareil » ou « fonctionne sur tous les OS » ne sera attribué avant les essais réels correspondants.
+
+
+## Vérifications effectuées sans compilation de plateforme
+
+- Commit audité : `177885e2d16ab2cc674693030cb43ddd74d85b6a`.
+- Tests backend : **38 réussis**, 1 avertissement de dépréciation Starlette/httpx. Aucun échec.
+- Vérification syntaxique JavaScript Web : **réussie** avec `node --check`.
+- Jobs Android, Windows, macOS et Linux : **ignorés volontairement** tant que `RAMIA_PLATFORM_BUILDS_ENABLED` n’est pas activé.
+- Les deux anciens bloqueurs de compilation (métadonnées Kotlin et syntaxe Java) ont reçu une correction source, mais ils ne sont pas encore déclarés résolus par compilation.
+- Les nouveaux parcours Android/desktop (Compose, Java Swing, WorkManager, permissions, audio, actions système) nécessitent encore une vérification sur leurs plateformes réelles.
