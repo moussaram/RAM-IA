@@ -62,8 +62,8 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 
 ## Vérifications effectuées sans compilation de plateforme
 
-- Dernier commit de code audité : `fc3f780735ba84a359a5f4abebdca6fbaf3b01af` ; dernier commit documentaire : `e483436d99c8473bc6b523e95ea85971e2852572`.
-- CI sur le commit de code : **46 tests backend réussis**, 1 avertissement Starlette/httpx ; contrôle syntaxique JavaScript Web réussi. Aucun échec.
+- Dernier commit de code audité : `dea9e417d4cf771c09e6d173c6e4833c7d7f643c` ; dernier commit documentaire : `84992c5ab7f822a40407bc08646618e25dc1d5a4`.
+- CI sur le commit de code : **48 tests backend réussis**, 1 avertissement Starlette/httpx ; contrôle syntaxique JavaScript Web réussi. Aucun échec.
 - Compilations Android, Windows, macOS et Linux : **ignorées volontairement** pendant l’audit fonctionnel ; aucune validation de binaire ou d’appareil n’est revendiquée.
 - Web static check : **réussi** (`node --check website/assistant/assistant.js`).
 - Android, Windows, macOS et Linux : jobs de compilation **ignorés volontairement** tant que l’audit fonctionnel n’est pas terminé.
@@ -100,4 +100,4 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 | FIX-028 | Haute stabilité Android | Module executor | Le module Android executor utilisait les coroutines sans déclarer sa propre dépendance, ce qui pouvait échouer lors de la compilation indépendante du module. Déclaration explicite de `kotlinx-coroutines-android` et de JUnit pour les tests de politique URL. | Configuration source corrigée ; compilations et tests Kotlin toujours différés. |
 | FIX-029 | Haute fiabilité Web | Web | La page assistant pouvait démarrer le polling des notifications après qu’une session expirée avait déjà été effacée. Le démarrage du polling vérifie maintenant qu’un jeton d’accès existe toujours. | Contrôle JavaScript statique du dernier commit à confirmer. |
 
-| FIX-030 | Haute fiabilité | Automatisations backend | Mettre en pause ou désactiver un rappel pouvait libérer le verrou `is_running` sans annuler son exécution en cours ; le contrôle de limite active n’était pas sérialisé avec les autres mises à jour. La transition utilise maintenant `BEGIN IMMEDIATE`, annule les exécutions encore RUNNING et borne la mise à jour au propriétaire. | Tests de pause/annulation et d’isolation inter-comptes ajoutés ; exécution CI à confirmer. |
+| FIX-030 | Haute fiabilité | Automatisations backend | Mettre en pause ou désactiver un rappel pouvait libérer le verrou `is_running` sans annuler son exécution en cours ; le contrôle de limite active n’était pas sérialisé avec les autres mises à jour. La transition utilise maintenant `BEGIN IMMEDIATE`, annule les exécutions encore RUNNING et borne la mise à jour au propriétaire. | Tests de pause/annulation et d’isolation inter-comptes ajoutés ; CI réussie (48 tests backend). |
