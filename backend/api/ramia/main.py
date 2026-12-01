@@ -149,8 +149,21 @@ async def oauth_start(provider:str, request:Request):
 async def oauth_callback(provider:str, request:Request):
     client=get_oauth_client(provider)
     try:
-        token=await client.authorize_access_token(request)
-        identity=await verified_identity(client,request,provider,token)
+        oauth_request=request
+        if provider=="apple" and request.method=="POST":
+            form=await request.form()
+            if form.get("error"):
+                raise HTTPException(400,"La connexion Apple a été annulée ou refusée.")
+            params={key:form.get(key) for key in ("code","state") if form.get(key)}
+            if not params.get("code") or not params.get("state"):
+                raise HTTPException(400,"Réponse Apple incomplète.")
+            # Authlib's Starlette callback reads code/state from query_params;
+            # Apple sends them as application/x-www-form-urlencoded in form_post.
+            scope=dict(request.scope)
+            scope["query_string"]=urlencode(params).encode()
+            oauth_request=Request(scope,receive=request.receive)
+        token=await client.authorize_access_token(oauth_request)
+        identity=await verified_identity(client,oauth_request,provider,token)
         user_id=get_or_create_oauth_user(identity)
     except HTTPException:
         raise
