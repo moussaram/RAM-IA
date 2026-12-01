@@ -18,7 +18,7 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str
     device_id: str | None = Field(default=None, max_length=128)
-class RefreshIn(BaseModel): refresh_token: str
+class RefreshIn(BaseModel): refresh_token: str\nclass OAuthExchangeIn(BaseModel):\n    code: str = Field(min_length=20, max_length=200)\n    device_id: str | None = Field(default=None, max_length=128)
 class ConversationIn(BaseModel): title: str = Field(default="Nouvelle conversation",max_length=160)
 class MessageIn(BaseModel): content: str = Field(min_length=1,max_length=12000)
 class AgentTurnIn(MessageIn): conversation_id: str | None = Field(default=None,max_length=64)
