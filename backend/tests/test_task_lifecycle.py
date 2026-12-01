@@ -17,10 +17,9 @@ def test_task_confirmation_only_allows_planned_or_redirected(tmp_path,monkeypatc
             db.execute("INSERT INTO agent_tasks VALUES(?,?,?,?,?,?,?,NULL)",(task_id,user_id,"Test action",json.dumps({"steps":[{"action":"web.open"}]}),status,"HIGH","2026-01-01T00:00:00+00:00"))
     user={"id":user_id}
     assert main.confirm("planned-task",main.ConfirmIn(confirmed=True),user)["status"]=="CONFIRMED"
-    with pytest.raises(HTTPException) as error:
-        main.confirm("planned-task",main.ConfirmIn(confirmed=True),user)
-    assert error.value.status_code==409
+    assert main.confirm("planned-task",main.ConfirmIn(confirmed=True),user)["already_confirmed"] is True
     assert main.confirm("redirected-task",main.ConfirmIn(confirmed=True),user)["status"]=="CONFIRMED"
+    assert main.confirm("cancelled-task",main.ConfirmIn(confirmed=False),user)["already_canceled"] is True
     with pytest.raises(HTTPException) as error:
         main.confirm("cancelled-task",main.ConfirmIn(confirmed=True),user)
     assert error.value.status_code==409
