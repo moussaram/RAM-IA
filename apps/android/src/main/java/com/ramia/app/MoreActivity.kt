@@ -14,6 +14,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -153,7 +155,7 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                     Text("Rappels planifiés par le serveur. Cette fonction nécessite Ultra ou Agent et un worker backend actif.",color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=8.dp))
                     OutlinedTextField(automationName,{automationName=it},modifier=Modifier.fillMaxWidth(),label={Text("Nom du rappel")},singleLine=true)
                     OutlinedTextField(automationText,{automationText=it},modifier=Modifier.fillMaxWidth(),label={Text("Texte à rappeler")},singleLine=false)
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Row(modifier=Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         listOf("ONCE" to "Une fois","DELAY" to "Délai","DAILY" to "Quotidien","WEEKLY" to "Hebdo","MONTHLY" to "Mensuel").forEach { (value,label) ->
                             FilterChip(selected=automationFrequency==value,onClick={automationFrequency=value},label={Text(label)})
                         }
