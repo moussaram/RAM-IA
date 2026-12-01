@@ -167,6 +167,7 @@
     method.addEventListener('change',updateMethod);updateMethod();
     form.append(methodWrap,countryWrap,networkWrap,phoneWrap,submit);
     let pendingId=sessionStorage.getItem('ramia_pending_payment_id')||'';
+    try{const pending=await request('/subscription/payments/pending');if(pending.id){pendingId=pending.id;sessionStorage.setItem('ramia_pending_payment_id',pendingId);}else{pendingId='';sessionStorage.removeItem('ramia_pending_payment_id');}}catch(error){}
     function showResult(result){
       paymentStatus.textContent='Paiement '+result.id+' · état : '+result.status+(result.retry_required?' · relance nécessaire':'');
       checkoutLink.hidden=!result.checkout_url;checkoutLink.href=result.checkout_url||'#';checkoutLink.textContent=result.checkout_url?'Ouvrir la page sécurisée SasPay':'';
