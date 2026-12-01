@@ -3,6 +3,8 @@ package com.ramia.desktop;
 import java.awt.*;
 import java.io.File;
 import java.net.URI;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Map;
 
@@ -29,7 +31,30 @@ interface SystemActions {
         if(raw==null||raw.length()>2048) throw new IllegalArgumentException("URL absente ou trop longue.");
         URI u=URI.create(raw);
         if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null) throw new IllegalArgumentException("Seules les URL HTTPS publiques sont autorisées.");
+        String host=u.getHost().toLowerCase(Locale.ROOT).replaceAll("^\\[|\\]$","");
+        if(host.endsWith(".")||host.endsWith(".localhost")||host.equals("localhost")||host.endsWith(".local")||host.endsWith(".internal")||host.endsWith(".lan")||host.endsWith(".home")||host.endsWith(".test")||host.endsWith(".invalid")||host.contains("%"))
+            throw new IllegalArgumentException("Les hôtes locaux ou réservés ne sont pas autorisés.");
+        try {
+            InetAddress[] addresses=InetAddress.getAllByName(host);
+            if(addresses.length==0) throw new IllegalArgumentException("Hôte HTTPS introuvable.");
+            for(InetAddress address:addresses) if(!publicAddress(address))
+                throw new IllegalArgumentException("Les adresses privées, locales ou réservées ne sont pas autorisées.");
+        } catch(UnknownHostException error) {
+            throw new IllegalArgumentException("Impossible de vérifier l’hôte HTTPS.",error);
+        }
         return u.toString();
+    }
+    private static boolean publicAddress(InetAddress address) {
+        if(address.isAnyLocalAddress()||address.isLoopbackAddress()||address.isLinkLocalAddress()||address.isSiteLocalAddress()||address.isMulticastAddress()) return false;
+        byte[] b=address.getAddress();
+        if(b.length==4) {
+            int a=b[0]&255,c=b[1]&255;
+            if(a==0||a==10||a==127||a>=224||(a==169&&c==254)||(a==172&&c>=16&&c<=31)||(a==192&&(c==0||c==168))||(a==100&&c>=64&&c<=127)||(a==198&&(c==18||c==19||c==51))||(a==203&&c==0)) return false;
+        } else if(b.length==16) {
+            int first=b[0]&255,second=b[1]&255;
+            if((first&0xfe)==0xfc||(first==0xfe&&(second&0xc0)==0x80)||(first==0xff)||(first==0x20&&second==0x01&&(b[2]&255)==0x0d&&(b[3]&255)==0xb8)) return false;
+        }
+        return true;
     }
     static String appUrl(String app) {
         return switch(app==null?"":app.toLowerCase(Locale.ROOT)) {
