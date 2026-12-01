@@ -197,6 +197,7 @@ public final class RamDesktopMain {
         return result;
     }
     private void navigate(String item){
+        if(!"chat".equals(item))voiceSessionGeneration++;
         cancelMicrophone();
         if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}
         if("Assistant".equals(item)){showAssistant();return;}
