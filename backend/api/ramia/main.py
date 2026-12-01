@@ -773,8 +773,15 @@ def confirm(tid:str,x:ConfirmIn,u=Depends(user)):
         if not r: raise HTTPException(404,"Tâche introuvable")
         # A REDIRECTED multi-step task may be resumed after the user completes
         # the previous hand-off. Terminal states cannot be reopened.
-        if r['status'] not in ('PLANNED','REDIRECTED'):
-            raise HTTPException(409,"Cette tâche a déjà été confirmée, annulée ou terminée.")
+        current=r['status']
+        if current=='CONFIRMED' and x.confirmed:
+            return {"status":"CONFIRMED","already_confirmed":True}
+        if current=='RUNNING' and x.confirmed:
+            return {"status":"RUNNING","already_confirmed":True}
+        if current=='CANCELED' and not x.confirmed:
+            return {"status":"CANCELED","already_canceled":True}
+        if current not in ('PLANNED','REDIRECTED'):
+            raise HTTPException(409,"Cette tâche a déjà été terminée ou a changé d’état.")
         status='CONFIRMED' if x.confirmed else 'CANCELED'
         changed=db.execute("UPDATE agent_tasks SET status=? WHERE id=? AND user_id=? AND status IN ('PLANNED','REDIRECTED')",(status,tid,u['id']))
         if changed.rowcount!=1: raise HTTPException(409,"L’état de la tâche a changé. Actualise puis réessaie.")
