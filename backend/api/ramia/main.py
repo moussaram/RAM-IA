@@ -106,30 +106,67 @@ def check_request_limit(action,subject,limit,window_seconds):
     if count>=limit: raise HTTPException(429,"Trop de demandes. Réessayez plus tard.")
     record_auth_attempt(action,subject,True)
 def get_or_create_oauth_user(identity):
-    provider=identity["provider"]; subject=identity["subject"]; email=identity["email"].strip().lower()
+    provider=identity["provider"]
+    subject=identity["subject"]
+    email=identity["email"].strip().lower()
+    if provider not in {"google", "github", "apple"}:
+        raise HTTPException(400, "Fournisseur de connexion non pris en charge.")
+    if not subject or len(subject) > 255:
+        raise HTTPException(403, "Identifiant du fournisseur invalide.")
     if not identity.get("email_verified") or not email or len(email)>320:
         raise HTTPException(403,"Une adresse e-mail vérifiée est nécessaire.")
+
+    # A verified provider email may complete an unverified email registration,
+    # but it must never revive a suspended, blocked, or deleted RAM IA account.
+    linkable_statuses = {"email_pending_verification", "email_verified", "account_active"}
     stamp=now()
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
-        linked=db.execute("SELECT u.id FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_subject=?",(provider,subject)).fetchone()
+        linked=db.execute(
+            "SELECT u.id, u.account_status FROM oauth_accounts a "
+            "JOIN users u ON u.id=a.user_id "
+            "WHERE a.provider=? AND a.provider_subject=?",
+            (provider,subject),
+        ).fetchone()
+
         if linked:
+            if linked["account_status"] not in linkable_statuses:
+                raise HTTPException(403, "Ce compte RAM IA est suspendu ou désactivé. Contactez l’assistance.")
             user_id=linked["id"]
         else:
-            existing=db.execute("SELECT id,account_status FROM users WHERE email=? COLLATE NOCASE",(email,)).fetchone()
+            existing=db.execute(
+                "SELECT id,account_status FROM users WHERE email=? COLLATE NOCASE",
+                (email,),
+            ).fetchone()
             if existing:
+                if existing["account_status"] not in linkable_statuses:
+                    raise HTTPException(403, "Cette adresse est associée à un compte RAM IA suspendu ou désactivé.")
                 user_id=existing["id"]
-                if existing["account_status"]=="email_pending_verification":
-                    db.execute("UPDATE users SET account_status='email_verified' WHERE id=?",(user_id,))
             else:
                 display_name=(identity.get("name") or email.split("@",1)[0]).strip()[:100] or "Utilisateur RAM IA"
                 base=re.sub(r"[^a-zA-Z0-9_.-]+","-",email.split("@",1)[0]).strip("._-").lower() or "ramia-user"
                 username=(base[:22]+"-"+secrets.token_hex(4))[:32]
                 user_id=uid()
-                db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",(user_id,display_name,username,email,hash_password(secrets.token_urlsafe(48)),"account_active",stamp))
-                db.execute("INSERT INTO subscriptions(id,user_id,plan,status) VALUES(?,?,?,?)",(uid(),user_id,"FREE","FREE"))
-            db.execute("INSERT INTO oauth_accounts(provider,provider_subject,user_id,created_at) VALUES(?,?,?,?)",(provider,subject,user_id,stamp))
-        db.execute("UPDATE users SET account_status='account_active' WHERE id=?",(user_id,))
+                db.execute(
+                    "INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+                    (user_id,display_name,username,email,hash_password(secrets.token_urlsafe(48)),"account_active",stamp),
+                )
+                db.execute(
+                    "INSERT INTO subscriptions(id,user_id,plan,status) VALUES(?,?,?,?)",
+                    (uid(),user_id,"FREE","FREE"),
+                )
+
+            db.execute(
+                "INSERT INTO oauth_accounts(provider,provider_subject,user_id,created_at) VALUES(?,?,?,?)",
+                (provider,subject,user_id,stamp),
+            )
+
+        # Verified OAuth identity may complete a pending email registration.
+        # Only the three explicitly linkable states can reach this update.
+        if linked and linked["account_status"] != "account_active":
+            db.execute("UPDATE users SET account_status='account_active' WHERE id=?", (user_id,))
+        elif not linked and existing and existing["account_status"] != "account_active":
+            db.execute("UPDATE users SET account_status='account_active' WHERE id=?", (user_id,))
     return user_id
 
 @app.get('/auth/oauth/{provider}')
