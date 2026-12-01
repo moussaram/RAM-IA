@@ -44,6 +44,14 @@ def test_terminal_is_read_only_and_confined(runtime_env):
         runtime.run_readonly_command(uid,["cat","/etc/passwd"])
     with pytest.raises(ValueError):
         runtime.run_readonly_command(uid,["git","push"])
+    with pytest.raises(ValueError):
+        runtime.run_readonly_command(uid,["git","diff","--output=notes/overwrite.txt"])
+    with pytest.raises(ValueError):
+        runtime.run_readonly_command(uid,["find","-delete"])
+    with pytest.raises(ValueError):
+        runtime.run_readonly_command(uid,["find",".","-fprint","notes/overwrite.txt"])
+    with pytest.raises(ValueError):
+        runtime.run_readonly_command(uid,["cat","notes\\nother.txt"])
 
 
 def test_central_tool_registry_is_strict_and_account_scoped(runtime_env):
