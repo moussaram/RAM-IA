@@ -14,6 +14,9 @@ from .providers import AIProvider, VisionProvider
 from .browser_agent import BrowserAgent
 from .memory import retrieve_context
 from .saspay import SasPayClient, SasPayError
+from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, list_workspace, read_workspace_file, write_workspace_file, run_readonly_command
+import subprocess
+
 
 app=FastAPI(title="RAM IA API",version="0.1.0")
 if settings.cors_origins:
@@ -862,3 +865,47 @@ def subscription_return(payment_id: str):
     from urllib.parse import quote
     safe_id = quote(payment_id, safe="")
     return HTMLResponse(f"<meta name='viewport' content='width=device-width'><title>RAM IA</title><p>Retournez dans RAM IA pour vérifier l’état du paiement.</p><a href='ramia://subscription/payment-return?payment_id={safe_id}'>Ouvrir RAM IA</a>")
+
+@app.get("/agent/skills")
+def agent_skills_list(u=Depends(user)):
+    return {"skills": list_skills(u["id"])}
+
+@app.get("/agent/skills/{name}")
+def agent_skills_get(name: str, u=Depends(user)):
+    item=get_skill(u["id"],name)
+    if not item: raise HTTPException(404,"Compétence introuvable")
+    return item
+
+@app.put("/agent/skills/{name}")
+def agent_skills_put(name: str, x: SkillUpsertIn, u=Depends(user)):
+    try: return save_skill(u["id"],name,x.description,x.content,"user")
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.delete("/agent/skills/{name}")
+def agent_skills_delete(name: str, u=Depends(user)):
+    if not delete_skill(u["id"],name): raise HTTPException(404,"Compétence introuvable")
+    return {"deleted":True,"name":name}
+
+@app.get("/agent/workspace")
+def agent_workspace_list(path: str=".", u=Depends(user)):
+    try: return {"entries":list_workspace(u["id"],path)}
+    except FileNotFoundError as exc: raise HTTPException(404,str(exc))
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.get("/agent/workspace/file")
+def agent_workspace_read(path: str, u=Depends(user)):
+    try: return {"path":path,"content":read_workspace_file(u["id"],path)}
+    except FileNotFoundError as exc: raise HTTPException(404,str(exc))
+    except ValueError as exc: raise HTTPException(422,str(exc))
+    except UnicodeDecodeError: raise HTTPException(415,"Le fichier n’est pas un texte UTF-8")
+
+@app.put("/agent/workspace/file")
+def agent_workspace_write(x: WorkspaceFileIn, u=Depends(user)):
+    try: return write_workspace_file(u["id"],x.path,x.content)
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.post("/agent/terminal/read-only")
+def agent_terminal_read_only(x: TerminalCommandIn, u=Depends(user)):
+    try: return run_readonly_command(u["id"],x.argv)
+    except subprocess.TimeoutExpired: raise HTTPException(408,"Commande interrompue après 10 secondes")
+    except ValueError as exc: raise HTTPException(422,str(exc))
