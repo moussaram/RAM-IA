@@ -102,7 +102,7 @@ def run_readonly_command(user_id: str, argv: list[str]) -> dict:
         if tuple(argv) not in safe_git:
             raise ValueError("Git en lecture seule : status, status --short, diff, diff --stat, log -n 10 --oneline ou show --stat uniquement.")
     elif command=="find":
-        if len(argv)<2: raise ValueError("find nécessite un dossier de départ.")
+        if len(argv)<2 or argv[1].startswith("-"): raise ValueError("find nécessite un dossier de départ relatif valide.")
         _safe_path(user_id,argv[1])
         index=2
         while index<len(argv):
