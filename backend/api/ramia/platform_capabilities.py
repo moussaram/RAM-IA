@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 CAPABILITIES={
- "voice_io":{"available_on":["android","windows","macos","web"],"server":True},\n "conversation":{"available_on":["android","windows","macos","web"],"server":True},
+ "voice_io":{"available_on":["android","windows","macos","web"],"server":True},
+ "conversation":{"available_on":["android","windows","macos","web"],"server":True},
  "agent_tool_loop":{"available_on":["android","windows","macos","web"],"server":True},
  "persistent_memory":{"available_on":["android","windows","macos","web"],"server":True},
  "skills":{"available_on":["android","windows","macos","web"],"server":True},
