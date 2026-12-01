@@ -120,3 +120,9 @@ class WorkspaceFileIn(BaseModel):
 class TerminalCommandIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     argv: list[str] = Field(min_length=1, max_length=12)
+\n\nclass SandboxExecuteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: bool
+    argv: list[str] = Field(min_length=1, max_length=8)
+    files: list[WorkspaceFileIn] = Field(default_factory=list, max_length=8)
+    timeout_seconds: int = Field(default=30, ge=1, le=45)
