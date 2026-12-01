@@ -95,15 +95,60 @@ def validate_runtime_settings(config: Settings = settings) -> None:
 
 
 def integration_status(config: Settings = settings) -> dict:
-    """Return safe booleans only; never expose credentials or secret values."""
+    """Return safe configuration diagnostics; never expose credential values."""
+    missing = []
+
+    def require(names: tuple[str, ...], values: tuple[str, ...]) -> bool:
+        absent = [name for name, value in zip(names, values) if not value or not value.strip()]
+        missing.extend(absent)
+        return not absent
+
+    runtime = {
+        "jwt_secret": len(config.jwt_secret.encode("utf-8")) >= 32,
+        "database_path": bool(config.database_path),
+        "public_https": all((
+            _is_https_url(config.public_base_url),
+            _is_https_url(config.oauth_api_public_url),
+            _is_https_url(config.oauth_web_base_url),
+        )),
+    }
+    if not runtime["jwt_secret"]:
+        missing.append("RAMIA_JWT_SECRET (minimum 32 characters)")
+    if not runtime["database_path"]:
+        missing.append("RAMIA_DATABASE_PATH")
+    if not runtime["public_https"]:
+        missing.extend([
+            name for name, value in (
+                ("RAMIA_PUBLIC_BASE_URL", config.public_base_url),
+                ("RAMIA_API_PUBLIC_URL", config.oauth_api_public_url),
+                ("RAMIA_WEB_BASE_URL", config.oauth_web_base_url),
+            ) if not _is_https_url(value)
+        ])
+
     return {
-        "openai": bool(config.openai_api_key),
-        "smtp": all((config.smtp_host, config.smtp_user, config.smtp_password, config.smtp_from)),
+        "runtime": runtime,
+        "openai": bool(config.openai_api_key.strip()),
+        "smtp": require(
+            ("RAMIA_SMTP_HOST", "RAMIA_SMTP_USER", "RAMIA_SMTP_PASSWORD", "RAMIA_SMTP_FROM"),
+            (config.smtp_host, config.smtp_user, config.smtp_password, config.smtp_from),
+        ),
         "oauth": {
-            "google": bool(config.google_client_id and config.google_client_secret),
-            "github": bool(config.github_client_id and config.github_client_secret),
-            "apple": bool(all((config.apple_client_id, config.apple_team_id, config.apple_key_id, config.apple_private_key))),
+            "google": require(
+                ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"),
+                (config.google_client_id, config.google_client_secret),
+            ),
+            "github": require(
+                ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"),
+                (config.github_client_id, config.github_client_secret),
+            ),
+            "apple": require(
+                ("APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"),
+                (config.apple_client_id, config.apple_team_id, config.apple_key_id, config.apple_private_key),
+            ),
         },
-        "saspay": bool(config.saspay_api_key and config.saspay_webhook_secret),
-        "public_https": all((_is_https_url(config.public_base_url), _is_https_url(config.oauth_api_public_url), _is_https_url(config.oauth_web_base_url))),
+        "saspay": require(
+            ("SASPAY_API_KEY", "SASPAY_WEBHOOK_SIGNING_SECRET"),
+            (config.saspay_api_key, config.saspay_webhook_secret),
+        ),
+        "missing_variables": sorted(set(missing)),
     }
