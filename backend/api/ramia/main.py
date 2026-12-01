@@ -958,6 +958,13 @@ async def reconcile_payment(local_id: str, raw_payload: str = ""):
 
 
 @app.post('/subscription/checkout', status_code=201)
+def definitive_saspay_rejection(error_text: str) -> bool:
+    return error_text.startswith("SASPAY_REJECTED:") or (
+        error_text.startswith("SASPAY_HTTP_") and not any(
+            error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (429,500,501,502,503,504)
+        )
+    )
+
 @app.post('/payments/init', status_code=201)
 async def checkout(x: CheckoutIn, u=Depends(user)):
     if not settings.saspay_api_key or not settings.saspay_webhook_secret:
@@ -1019,18 +1026,11 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
         error_text = str(error)
         # A timeout, 5xx, or malformed response can happen after SasPay created
         # the charge. Preserve PENDING so the same idempotency key can be reconciled.
-        definitive_rejection = error_text.startswith("SASPAY_REJECTED:") or (
-            error_text.startswith("SASPAY_HTTP_") and not any(
-                error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (429, 500, 501, 502, 503, 504)
-            )
-        )
-        if definitive_rejection:
-            with connect() as db:
-                db.execute("UPDATE payments SET status='FAILED',updated_at=? WHERE id=?", (now(),payment_id))
-                db.execute("UPDATE subscriptions SET plan='FREE',status='FREE',started_at=NULL,current_period_end=NULL WHERE id=? AND status='PENDING'", (subscription_id,))
-        if error_text.startswith("SASPAY_HTTP_") or error_text.startswith("SASPAY_REJECTED:"):
-            raise HTTPException(502, "SasPay n’a pas pu créer le paiement") from error
-        raise HTTPException(503, "SasPay est indisponible ou mal configuré") from error
+        if definitive_saspay_rejection(error_text):
+            apply_provider_payment_status(payment_id,{"status":"FAILED"},"create.rejected",error_text)
+            raise HTTPException(502, "SasPay a refusé le paiement. Tu peux réessayer avec de nouvelles informations.") from error
+        # Keep the local payment ID so the same SasPay idempotency key can be retried.
+        return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"message":"La réponse de SasPay n’a pas pu être confirmée. Relance la vérification avec le même paiement.","subscription":subscription_for(u["id"])}
     return {"id":payment_id,"status":"PENDING" if status == "PENDING" else "SUCCESS","checkout_url":checkout_url,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
 
 
@@ -1041,7 +1041,61 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
     result = await reconcile_payment(payment_id)
-    return {"id":result["id"],"status":result["status"],"subscription":subscription_for(u["id"])}
+    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"],"subscription":subscription_for(u["id"])}
+
+
+@app.post('/subscription/payments/{payment_id}/retry', status_code=202)
+async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(user)):
+    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+        raise HTTPException(503,"SasPay n’est pas configuré côté serveur")
+    if not settings.public_base_url.startswith("https://"):
+        raise HTTPException(503,"Configurez RAMIA_PUBLIC_BASE_URL en HTTPS pour le retour SasPay")
+    with connect() as db:
+        payment=db.execute("SELECT * FROM payments WHERE id=? AND user_id=?",(payment_id,u["id"])).fetchone()
+        customer=db.execute("SELECT name,email FROM users WHERE id=?",(u["id"],)).fetchone()
+    if not payment: raise HTTPException(404,"Paiement introuvable")
+    if payment["status"]!="PENDING" or payment["provider_ref"]:
+        raise HTTPException(409,"Ce paiement n’est plus en attente de création. Vérifiez son statut.")
+    if x.method!=payment["method"]:
+        raise HTTPException(422,"Le moyen de paiement doit rester identique pour réutiliser cette demande.")
+    if x.method=="momo":
+        if not x.country_code or not x.network: raise HTTPException(422,"Choisissez un pays et un opérateur Mobile Money")
+        try: available=await saspay.payment_network_available(x.country_code.upper(),x.network)
+        except SasPayError as error: raise HTTPException(502,"Impossible de vérifier la disponibilité SasPay") from error
+        if not available: raise HTTPException(422,"Cet opérateur n’est pas disponible dans ce pays")
+    name_parts=customer["name"].strip().split()
+    provider_payload={
+        "amount":f"{payment['amount']/100:.2f}" if payment["currency"]=="USD" else f"{payment['amount']:.2f}",
+        "currency":payment["currency"],
+        "country":x.country_code.upper() if x.method=="momo" else "XX",
+        "description":"Abonnement RAM IA PRO · 30 jours",
+        "customer":{"email":customer["email"],"first_name":name_parts[0] if name_parts else "RAM IA","last_name":" ".join(name_parts[1:]),"phone":x.phone},
+        "network":x.network if x.method=="momo" else "card",
+        "return_url":f"{settings.public_base_url.rstrip('/')}/subscription/return?payment_id={payment_id}",
+        "fee_charge_mode":"DEDUCTED",
+    }
+    try:
+        result=await saspay.create_payment(provider_payload,payment_id)
+        provider_ref=str(result.get("id",""))
+        checkout_url=str(result.get("checkout_url",""))
+        status=str(result.get("status","")).upper()
+        if status in {"FAILED","CANCELLED","EXPIRED"}:
+            if provider_ref:
+                with connect() as db: db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?",(provider_ref,checkout_url,now(),payment_id))
+            failed=apply_provider_payment_status(payment_id,{"status":status},"create.retry."+status.lower(),json.dumps(result))
+            return {"id":payment_id,"status":failed["status"],"retry_required":False,"checkout_url":None,"subscription":subscription_for(u["id"])}
+        if not provider_ref or status not in {"PENDING","SUCCESS"}:
+            return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"message":"SasPay n’a pas encore fourni de référence vérifiable.","subscription":subscription_for(u["id"])}
+        with connect() as db:
+            db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=? AND status='PENDING' AND provider_ref IS NULL",(provider_ref,checkout_url,now(),payment_id))
+        if status=="SUCCESS": await reconcile_payment(payment_id)
+        return {"id":payment_id,"status":status,"retry_required":False,"checkout_url":checkout_url,"amount":normalized_amount(payment["amount"]/100 if payment["currency"]=="USD" else payment["amount"]),"currency":payment["currency"],"subscription":subscription_for(u["id"])}
+    except SasPayError as error:
+        error_text=str(error)
+        if definitive_saspay_rejection(error_text):
+            apply_provider_payment_status(payment_id,{"status":"FAILED"},"create.retry.rejected",error_text)
+            raise HTTPException(502,"SasPay a refusé la relance du paiement.") from error
+        return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"message":"SasPay est toujours indisponible. Réessaie plus tard avec le même paiement.","subscription":subscription_for(u["id"])}
 
 
 @app.post('/payments/webhook')
