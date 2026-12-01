@@ -11,6 +11,7 @@ def _payment_db(tmp_path,monkeypatch):
     monkeypatch.setattr(main,"subscription_for",lambda user_id:{"plan":"FREE","status":"FREE"})
     monkeypatch.setattr(main,"check_auth_limit",lambda *args,**kwargs:None)
     monkeypatch.setattr(main,"record_auth_attempt",lambda *args,**kwargs:None)
+    monkeypatch.setattr(main,"hash_code",lambda value:"phone-hash:"+value)
     user_id="33333333-3333-4333-8333-333333333333"
     with dbmod.connect() as db:
         db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",(user_id,"Payment User","payment_user","pay@example.com","hash","email_verified","2026-01-01T00:00:00+00:00"))
