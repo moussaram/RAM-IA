@@ -12,7 +12,7 @@ class ResendVerifyIn(BaseModel): email: EmailStr
 class PasswordResetRequestIn(BaseModel): email: EmailStr
 class PasswordResetIn(BaseModel):
     email: EmailStr
-    code: str = Field(pattern=r"^\\d{6}$")
+    code: str = Field(pattern=r"^\d{6}$")
     new_password: str = Field(min_length=12,max_length=128)
 class LoginIn(BaseModel):
     email: EmailStr
