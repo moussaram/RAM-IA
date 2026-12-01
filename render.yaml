@@ -1,0 +1,85 @@
+# Render Blueprint for the existing single-origin RAM IA Docker deployment.
+# Secret values are deliberately not stored in Git.
+services:
+  - type: web
+    name: ram-ia
+    runtime: docker
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: RAMIA_ENV
+        value: production
+      - key: RAMIA_LOG_LEVEL
+        value: INFO
+      - key: RAMIA_DATABASE_PATH
+        value: /data/ramia.sqlite3
+      - key: RAMIA_JWT_SECRET
+        generateValue: true
+      - key: RAMIA_ACCESS_TOKEN_MINUTES
+        value: "30"
+      - key: RAMIA_REFRESH_TOKEN_DAYS
+        value: "30"
+      - key: RAMIA_FREE_MESSAGES_LIMIT
+        value: "25"
+      - key: RAMIA_PRO_MESSAGES_LIMIT
+        value: "1000"
+      - key: RAMIA_PUBLIC_BASE_URL
+        value: https://ram-ia.onrender.com
+      - key: RAMIA_API_PUBLIC_URL
+        value: https://ram-ia.onrender.com
+      - key: RAMIA_WEB_BASE_URL
+        value: https://ram-ia.onrender.com
+      - key: RAMIA_CORS_ORIGINS
+        value: ""
+      - key: OPENAI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: RAMIA_OPENAI_CHAT_MODEL
+        value: gpt-5-mini
+      - key: RAMIA_OPENAI_BROWSER_MODEL
+        value: gpt-5.6-sol
+      - key: RAMIA_OPENAI_STT_MODEL
+        value: gpt-4o-mini-transcribe
+      - key: RAMIA_OPENAI_TTS_MODEL
+        value: gpt-4o-mini-tts
+      - key: RAMIA_OPENAI_TTS_VOICE
+        value: coral
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: APPLE_CLIENT_ID
+        sync: false
+      - key: APPLE_TEAM_ID
+        sync: false
+      - key: APPLE_KEY_ID
+        sync: false
+      - key: APPLE_PRIVATE_KEY
+        sync: false
+      - key: RAMIA_SMTP_HOST
+        sync: false
+      - key: RAMIA_SMTP_PORT
+        value: "587"
+      - key: RAMIA_SMTP_USER
+        sync: false
+      - key: RAMIA_SMTP_PASSWORD
+        sync: false
+      - key: RAMIA_SMTP_FROM
+        sync: false
+      - key: SASPAY_API_BASE_URL
+        value: https://api.saspay.me/api/v1
+      - key: SASPAY_API_KEY
+        sync: false
+      - key: SASPAY_WEBHOOK_SIGNING_SECRET
+        sync: false
+    disk:
+      name: ramia-data
+      mountPath: /data
+      sizeGB: 1
