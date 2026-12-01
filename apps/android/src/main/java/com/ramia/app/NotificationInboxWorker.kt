@@ -45,7 +45,8 @@ class NotificationInboxWorker(context: Context, params: WorkerParameters) : Coro
                 if(id.isBlank()) continue
                 showNotification(applicationContext,id,item.optString("title"),item.optString("body"))
                 // Acknowledge only after Android accepted the local notification.
-                api.acknowledgeNotification(id)
+                try { api.acknowledgeNotification(id) }
+                catch(error:ApiException) { if(error.status!=404) throw error }
             }
             Result.success()
         } catch(error:ApiException) {
