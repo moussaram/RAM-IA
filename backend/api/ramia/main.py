@@ -292,7 +292,7 @@ async def agent_turn(x:AgentTurnIn,u=Depends(user)):
         context=retrieve_context(u['id'], query_text, cid)
         skills=retrieve_skills_context(u['id'], query_text)
         if skills: context += "\n\n<saved_agent_skills>\n"+skills+"\n</saved_agent_skills>"
-        result=await ai.agent_turn(messages, context)
+        result=await ai.agent_turn(messages, context, u['id'])
     except Exception as error:
         with connect() as db: db.execute("UPDATE usage_quotas SET messages_used=MAX(0,messages_used-1),updated_at=? WHERE user_id=? AND period=?",(now(),u['id'],period))
         if isinstance(error,RuntimeError): raise HTTPException(503,"Fournisseur IA non configuré ; quota non consommé")
