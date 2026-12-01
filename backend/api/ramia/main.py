@@ -393,7 +393,8 @@ def append_browser_answer(user_id:str, content:str):
 
 @app.post('/agent/url/validate')
 async def validate_agent_url(x: URLCheckIn, u=Depends(user)):
-    check_request_limit('url_validation',u["id"],30,300)        if not await browser_agent._public_https(x.url):
+    check_request_limit('url_validation',u["id"],30,300)
+    if not await browser_agent._public_https(x.url):
         raise HTTPException(422,"Seules les URL HTTPS publiques sont autorisées.")
     return {"valid":True}
 
@@ -980,7 +981,8 @@ def definitive_saspay_rejection(error_text: str) -> bool:
 
 @app.post('/payments/init', status_code=201)
 async def checkout(x: CheckoutIn, u=Depends(user)):
-    check_request_limit('payment_create',u["id"],5,3600)        if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+    check_request_limit('payment_create',u["id"],5,3600)
+    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503, "SasPay n’est pas configuré côté serveur")
     if x.method == "momo":
         if not x.country_code or not x.network:
@@ -1063,7 +1065,8 @@ def pending_subscription_payment(u=Depends(user)):
 
 @app.get('/subscription/payments/{payment_id}')
 async def subscription_payment_status(payment_id: str, u=Depends(user)):
-    check_request_limit('payment_status',u["id"],30,300)        with connect() as db:
+    check_request_limit('payment_status',u["id"],30,300)
+    with connect() as db:
         payment = db.execute("SELECT id FROM payments WHERE id=? AND user_id=?", (payment_id,u["id"])).fetchone()
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
@@ -1073,7 +1076,8 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
 
 @app.post('/subscription/payments/{payment_id}/retry', status_code=202)
 async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(user)):
-    check_request_limit('payment_retry',u["id"],5,900)        if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+    check_request_limit('payment_retry',u["id"],5,900)
+    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503,"SasPay n’est pas configuré côté serveur")
     if not settings.public_base_url.startswith("https://"):
         raise HTTPException(503,"Configurez RAMIA_PUBLIC_BASE_URL en HTTPS pour le retour SasPay")
