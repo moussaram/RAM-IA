@@ -32,7 +32,7 @@ public final class RamDesktopMain {
         JPanel root=appRoot;root.setBackground(BG);root.setBorder(BorderFactory.createEmptyBorder(18,20,18,20));
         JPanel header=new JPanel(new BorderLayout());header.setOpaque(false);identity.setForeground(CYAN);identity.setFont(new Font(Font.MONOSPACED,Font.BOLD,15));header.add(identity,BorderLayout.WEST);usage.setForeground(GREEN);header.add(usage,BorderLayout.EAST);root.add(header,BorderLayout.NORTH);
         JPanel nav=new JPanel();nav.setOpaque(false);nav.setLayout(new BoxLayout(nav,BoxLayout.Y_AXIS));nav.setBorder(BorderFactory.createEmptyBorder(24,0,0,14));
-        for(String item:List.of("Assistant","Historique","Tâches","Automatisations","Mémoires","Vision","Web Agent","Profil","Abonnement","Paramètres")){JButton b=button(item);b.setAlignmentX(Component.LEFT_ALIGNMENT);b.addActionListener(e->navigate(item));nav.add(b);nav.add(Box.createVerticalStrut(7));}
+        for(String item:List.of("Assistant","Historique","Tâches","Automatisations","Notifications","Mémoires","Vision","Web Agent","Profil","Abonnement","Paramètres")){JButton b=button(item);b.setAlignmentX(Component.LEFT_ALIGNMENT);b.addActionListener(e->navigate(item));nav.add(b);nav.add(Box.createVerticalStrut(7));}
         root.add(nav,BorderLayout.WEST);content.setBackground(BG);content.setBorder(BorderFactory.createEmptyBorder(24,10,0,0));root.add(content,BorderLayout.CENTER);frame.setContentPane(root);showAssistant();
     }
     private JButton button(String text){JButton b=new JButton(text);b.setForeground(GREEN);b.setBackground(PANEL);b.setFocusPainted(false);b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(34,57,70)),BorderFactory.createEmptyBorder(10,14,10,14)));return b;}
@@ -105,6 +105,7 @@ public final class RamDesktopMain {
             case "Historique" -> loadRowsPage(item,api::conversations);
             case "Tâches" -> loadRowsPage(item,api::tasks);
             case "Automatisations" -> loadRowsPage(item,api::automations);
+            case "Notifications" -> showNotificationsPage();
             case "Mémoires" -> showMemoriesPage();
             case "Vision" -> showVisionPage();
             case "Web Agent" -> showWebAgentPage();
@@ -145,6 +146,19 @@ public final class RamDesktopMain {
                 page.add(new JScrollPane(transcriptView),BorderLayout.CENTER);JButton back=button("Retour à l’historique");back.addActionListener(e->navigate("Historique"));page.add(back,BorderLayout.SOUTH);
             }catch(Exception e){status.setText(error(e));}}
         }.execute();
+    }
+    private void showNotificationsPage(){
+        JPanel page=pagePanel("Notifications");JPanel header=new JPanel(new FlowLayout(FlowLayout.LEFT));header.setOpaque(false);JButton refresh=button("Actualiser");header.add(refresh);
+        JPanel list=new JPanel();list.setBackground(BG);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));JScrollPane scroll=new JScrollPane(list);
+        JPanel body=new JPanel(new BorderLayout(8,8));body.setOpaque(false);body.add(header,BorderLayout.NORTH);body.add(scroll,BorderLayout.CENTER);page.add(body,BorderLayout.CENTER);
+        Runnable reload=()->{list.removeAll();JLabel loading=new JLabel("Chargement des notifications…");loading.setForeground(MUTED);list.add(loading);list.revalidate();list.repaint();
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.notifications();}
+                protected void done(){try{Map<String,Object> data=get();list.removeAll();List<Object> rows=Json.arr(data.get("items"));if(rows.isEmpty()){JLabel empty=new JLabel("Aucun rappel ou notification en attente.");empty.setForeground(MUTED);list.add(empty);}
+                    for(Object value:rows){Map<String,Object> row=Json.obj(value);JPanel card=new JPanel(new BorderLayout(6,6));card.setBackground(PANEL);JLabel title=new JLabel(Objects.toString(row.get("title"),"Notification"));title.setForeground(CYAN);JTextArea detail=new JTextArea(Objects.toString(row.get("body"),""));detail.setEditable(false);detail.setLineWrap(true);detail.setWrapStyleWord(true);detail.setBackground(PANEL);detail.setForeground(GREEN);JLabel date=new JLabel(Objects.toString(row.get("created_at"),""));date.setForeground(MUTED);JButton ack=button("Marquer comme lue");ack.addActionListener(e->run(status,()->{api.acknowledgeNotification(Objects.toString(row.get("id"),""));return "Notification traitée.";},()->reload.run()));JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);footer.add(date,BorderLayout.WEST);footer.add(ack,BorderLayout.EAST);card.add(title,BorderLayout.NORTH);card.add(detail,BorderLayout.CENTER);card.add(footer,BorderLayout.SOUTH);card.setMaximumSize(new Dimension(Integer.MAX_VALUE,180));list.add(card);list.add(Box.createVerticalStrut(8));}
+                    list.revalidate();list.repaint();
+                }catch(Exception e){list.removeAll();JLabel failed=new JLabel(error(e));failed.setForeground(new Color(255,189,112));list.add(failed);list.revalidate();}}
+            }.execute();};
+        refresh.addActionListener(e->reload.run());reload.run();
     }
     private void showMemoriesPage(){
         JPanel page=pagePanel("Mémoires");JPanel top=new JPanel(new BorderLayout(8,0));top.setOpaque(false);JTextField value=new JTextField();value.setToolTipText("Nouvelle mémoire");JButton add=button("Ajouter");top.add(value,BorderLayout.CENTER);top.add(add,BorderLayout.EAST);/* top controls are placed in the page body below */
