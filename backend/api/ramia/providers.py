@@ -241,7 +241,7 @@ class VisionProvider:
         import base64
         if not settings.openai_api_key:
             raise RuntimeError("VISION_PROVIDER_NOT_CONFIGURED")
-        if image.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if image[:8] == bytes([137,80,78,71,13,10,26,10]):
             mime="image/png"
         elif image.startswith(b"RIFF") and image[8:12]==b"WEBP":
             mime="image/webp"
