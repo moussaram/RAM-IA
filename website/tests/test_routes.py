@@ -54,3 +54,26 @@ def test_mobile_breakpoints_and_real_form_actions_exist():
     assert 'id="register-form"' in (ROOT / "inscription/index.html").read_text(encoding="utf-8")
     assert 'id="login-form"' in (ROOT / "connexion/index.html").read_text(encoding="utf-8")
     assert "fetch(`${apiBase}/newsletter/subscribe`" in (ROOT / "landing/script.js").read_text(encoding="utf-8")
+
+def test_feature_page_covers_major_capabilities_and_discloses_status():
+    page=(ROOT / "fonctionnalites/index.html").read_text(encoding="utf-8")
+    for heading in (
+        "Assistant intelligent",
+        "Interaction vocale",
+        "Recherche Web intelligente",
+        "Mémoire personnelle",
+        "Historique des conversations",
+        "Analyse d’images et vision",
+        "Agent navigateur",
+        "Contrôle des appareils",
+        "Tâches multi-étapes",
+        "Automatisations et rappels",
+        "Compte et protection",
+        "Abonnements et paiements",
+        "Un même compte, plusieurs plateformes",
+        "Confidentialité et contrôle utilisateur",
+    ):
+        assert heading in page, heading
+    assert page.count('<article>') == 14
+    assert "En développement" in page
+    assert "configuration serveur" in page
