@@ -711,7 +711,7 @@ async def execute_sandbox(x:SandboxExecuteIn,u=Depends(pro)):
     if not any(item.path=="main.py" for item in x.files): raise HTTPException(422,"Le fichier main.py est obligatoire.")
     try:
         from .sandbox_client import execute, SandboxUnavailable
-        result=await asyncio.to_thread(execute,u['id'],x.argv,x.files,x.timeout_seconds)
+        result=await asyncio.to_thread(execute,u['id'],x.argv,[item.model_dump() for item in x.files],x.timeout_seconds)
         return result
     except SandboxUnavailable as error:
         raise HTTPException(503,str(error))
