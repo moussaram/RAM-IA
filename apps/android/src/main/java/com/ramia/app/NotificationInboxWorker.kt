@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit
 /** Polls the persistent server inbox and displays local Android notifications. */
 class NotificationInboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if(BuildConfig.RAMIA_API_BASE_URL.endsWith(".invalid")) return@withContext Result.success()
         val vault=TokenVault(applicationContext)
         if(vault.read()==null) return@withContext Result.success()
         if(!notificationsAllowed(applicationContext)) return@withContext Result.success()
