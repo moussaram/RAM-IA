@@ -124,5 +124,10 @@ def test_skill_learning_requires_explicit_user_intent(runtime_env):
     saved=agent_tools.execute("skills_save",args,uid,allow_skill_write=True)
     assert saved["ok"] is True
     assert saved["result"]["source"] == "agent"
+    secret=agent_tools.execute("skills_save",{
+        "name":"secret-sample","description":"Test secret detector",
+        "content":"Ne pas conserver cette clé : sk-abcdefghijklmnopqrstuvwxyz1234567890"
+    },uid,allow_skill_write=True)
+    assert secret["ok"] is False
     assert any(tool["name"] == "skills_save" for tool in agent_tools.definitions(allow_skill_write=True))
     assert all(tool["name"] != "skills_save" for tool in agent_tools.definitions())
