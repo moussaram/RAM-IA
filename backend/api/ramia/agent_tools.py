@@ -5,6 +5,7 @@ capabilities remain proposals for the authenticated client to confirm.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 from .agent_runtime import list_workspace, read_workspace_file, retrieve_skills_context
 
@@ -47,21 +48,21 @@ def execute(name: str, arguments: Any, user_id: str) -> dict:
         return {"ok": False, "error": "Arguments d'outil invalides."}
     try:
         if name == "workspace_list":
-            if set(arguments) != {"path"} or not isinstance(arguments["path"], str):
+            if set(arguments) != {"path"} or not isinstance(arguments["path"], str) or len(arguments["path"]) > 500:
                 raise ValueError("Paramètres invalides.")
             result = {"entries": list_workspace(user_id, arguments["path"] or ".")}
         elif name == "workspace_read":
-            if set(arguments) != {"path"} or not isinstance(arguments["path"], str):
+            if set(arguments) != {"path"} or not isinstance(arguments["path"], str) or not arguments["path"] or len(arguments["path"]) > 500:
                 raise ValueError("Paramètres invalides.")
             result = {"content": read_workspace_file(user_id, arguments["path"])}
         elif name == "skills_search":
-            if set(arguments) != {"query"} or not isinstance(arguments["query"], str):
+            if set(arguments) != {"query"} or not isinstance(arguments["query"], str) or not arguments["query"].strip() or len(arguments["query"]) > 2000:
                 raise ValueError("Paramètres invalides.")
             result = {"skills": retrieve_skills_context(user_id, arguments["query"], max_chars=8000)}
         else:
             return {"ok": False, "error": "Outil serveur inconnu ou non autorisé."}
         # Keep tool outputs bounded before they are sent back to the model.
-        encoded = __import__("json").dumps(result, ensure_ascii=False)
+        encoded = json.dumps(result, ensure_ascii=False)
         if len(encoded) > MAX_TOOL_OUTPUT:
             return {"ok": False, "error": "Résultat trop volumineux ; affinez la recherche."}
         return {"ok": True, "result": result}
