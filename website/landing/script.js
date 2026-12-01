@@ -32,7 +32,7 @@
     feedback.classList.remove('error');
     button.disabled = true;
     try {
-      const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '/api').replace(/\/$/, '');
+      const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '').replace(/\/$/, '');
       const response = await fetch(`${apiBase}/newsletter/subscribe`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({email: form.elements.email.value.trim(), consent: form.elements.consent.checked, website: form.elements.website.value})
