@@ -691,7 +691,7 @@ async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|N
     text_in=message.get("text","")
     if chat.get("type") != "private": return {"ok":True,"ignored":"private_chats_only"}
     if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
-    pair_command=re.match(r"^/pair(?:@[A-Za-z0-9_]+)?\\s+(.+)$",text_in.strip(),re.IGNORECASE)
+    pair_command=re.match(r"^/pair(?:@[A-Za-z0-9_]+)?\s+(.+)$",text_in.strip(),re.IGNORECASE)
     if pair_command:
         check_auth_limit("telegram_pair",chat_id,10,900)
         code=pair_command.group(1).strip()
