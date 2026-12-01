@@ -16,7 +16,7 @@ Application desktop Java 17/Swing utilisant la même interface et le même clien
 
 ## Limites connues
 
-La capture micro et la lecture vocale ne sont pas encore intégrées au client desktop. Les actions natives restent limitées à l’adaptateur autorisé et ne sont pas équivalentes aux capacités Android. Les jetons desktop sont conservés en mémoire et disparaissent à la fermeture. Les parcours macOS, permissions et notifications doivent encore être vérifiés sur un appareil réel.
+La dictée vocale utilise Java Sound et l’API de transcription après confirmation explicite ; la lecture vocale locale utilise la commande macOS say. Les autorisations micro et les voix installées dépendent du système. Les actions natives restent limitées à l’adaptateur autorisé. Les jetons desktop sont conservés en mémoire. Un essai réel sur macOS reste obligatoire.
 
 ## Lancement et paquet
 
