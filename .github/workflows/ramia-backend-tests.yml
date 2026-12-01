@@ -37,6 +37,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Check Web assistant JavaScript syntax
         run: node --check website/assistant/assistant.js
+      - name: Check Web authentication JavaScript syntax
+        run: node --check website/auth.js
 
   # Platform compilation is intentionally paused while the cross-platform
   # functional audit and source corrections are in progress. Re-enable by
