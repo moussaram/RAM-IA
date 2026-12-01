@@ -32,6 +32,14 @@ def test_uncertain_saspay_creation_can_be_retried_with_same_idempotency_key(tmp_
     assert created["status"]=="PENDING" and created["retry_required"] is True
     pending=main.pending_subscription_payment(user)
     assert pending["id"]==created["id"] and pending["retry_required"] is True
+    assert pending["method"]=="card" and pending["network"]=="card"
+    from fastapi import HTTPException
+    wrong=main.CheckoutIn(method="card",phone="+22997111111")
+    try:
+        asyncio.run(main.retry_subscription_payment(created["id"],wrong,user))
+        assert False,"Une relance avec un autre numéro doit être refusée"
+    except HTTPException as error:
+        assert error.status_code==422
     retried=asyncio.run(main.retry_subscription_payment(created["id"],request,user))
     assert retried["status"]=="PENDING" and retried["retry_required"] is False
     pending=main.pending_subscription_payment(user)
