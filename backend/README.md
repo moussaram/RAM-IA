@@ -22,10 +22,12 @@ Le dépôt contient un Blueprint à la racine (`render.yaml`) qui décrit le ser
 ### Mise en place sur Render
 
 1. Dans le Dashboard Render, ouvrir le service RAM IA puis **Environment**.
-2. Ajouter les variables manquantes. Le fichier `backend/.env.example` fournit la liste importable via **Add variable → Import from .env** ; remplacer les valeurs d'exemple et renseigner les secrets réels avant le déploiement.
-3. Pour un Blueprint créé à partir de `render.yaml`, Render demande les valeurs des variables marquées `sync: false` lors de la création. Pour un Blueprint déjà existant, Render ignore les nouveaux placeholders `sync: false` lors d'une synchronisation : ajouter ces nouveaux secrets manuellement dans le Dashboard.
-4. Vérifier que le disque persistant est monté sur `/data` et que `RAMIA_DATABASE_PATH=/data/ramia.sqlite3`.
-5. Enregistrer les variables avec **Save, rebuild, and deploy**.
+2. **Important :** le fichier `render.yaml` n'est pas lu automatiquement par un service Web créé manuellement. C'est un Blueprint séparé. Pour un service existant, importer les clés dans **Environment → Add variable → Import from .env** à partir du fichier [`backend/.env.example`](https://github.com/moussaram/RAM-IA/blob/main/backend/.env.example), ou configurer le service via un Blueprint Render après avoir vérifié que la synchronisation ne créera pas un second service de production.
+3. L'import du modèle crée les noms de variables, pas les identifiants des fournisseurs. Renseigner les vraies valeurs pour les clés secrètes ; ne pas laisser les champs requis vides. `RAMIA_JWT_SECRET` doit contenir au moins 32 caractères aléatoires. Le Blueprint racine `render.yaml` utilise `generateValue: true` pour demander à Render de générer cette clé.
+4. Les variables `sync: false` sont des secrets externes et doivent être fournies manuellement : clés OpenAI, identifiants OAuth Google/GitHub/Apple, SMTP et SasPay. Render ne peut pas les deviner à partir du code.
+5. Pour un Blueprint créé à partir de `render.yaml`, Render demande les valeurs des variables marquées `sync: false` lors de la création. Pour un Blueprint déjà existant, Render ignore les nouveaux placeholders `sync: false` lors d'une synchronisation : ajouter ces nouveaux secrets manuellement dans le Dashboard.
+6. Vérifier que le disque persistant est monté sur `/data` et que `RAMIA_DATABASE_PATH=/data/ramia.sqlite3`.
+7. Enregistrer les variables avec **Save, rebuild, and deploy**.
 
 Render injecte automatiquement `PORT` dans le conteneur. Le Dockerfile utilise cette variable ; ne pas créer une variable `PORT` fixe dans le Dashboard.
 
@@ -36,7 +38,7 @@ Les instances Free Render bloquent les connexions SMTP sortantes sur les ports 2
 ### Vérification après déploiement
 
 - `GET /health` vérifie que le serveur répond et affiche uniquement des indicateurs booléens de configuration.
-- `GET /health/integrations` affiche les fournisseurs reconnus sans jamais renvoyer leurs clés ni leurs secrets.
+- `GET /health/integrations` affiche les fournisseurs reconnus et les noms des variables manquantes, sans jamais renvoyer leurs clés ni leurs secrets.
 - `/docs` expose le schéma OpenAPI de l'API.
 
 Un fournisseur affiché comme non configuré signifie qu'au moins une de ses variables est absente ou vide. Les fournisseurs sont facultatifs au démarrage : l'API reste disponible, mais la fonction concernée répondra qu'elle n'est pas configurée. En production, le démarrage est bloqué si le secret JWT fait moins de 32 caractères ou si les URL publiques ne sont pas HTTPS.
