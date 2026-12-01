@@ -103,6 +103,7 @@
       const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
       if(recognition){recognition.stop();return;}
       if(recorder&&recorder.state==='recording'){recorder.stop();return;}
+      if(activeRecorder&&activeRecorder!==recorder){setStatus('La capture précédente se ferme. Réessaie dans un instant.');return;}
       if(Recognition){
         if(sessionStorage.getItem('ramia_voice_consent')!=='yes'){
           if(!window.confirm('Autoriser le navigateur à utiliser le microphone pour dicter tes messages ? La reconnaissance vocale peut être traitée par le service vocal du navigateur.'))return;
