@@ -25,6 +25,7 @@ public final class RamDesktopMain {
     private final SystemActions systemActions=SystemActions.current();
     private String conversationId="";
     private volatile boolean busy;
+    private javax.swing.Timer notificationTimer;
 
     private RamDesktopMain(){String base=System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid");api=new DesktopApi(base);build();}
     public static void main(String[] args){SwingUtilities.invokeLater(()->new RamDesktopMain().showLogin());}
@@ -37,7 +38,7 @@ public final class RamDesktopMain {
         root.add(nav,BorderLayout.WEST);content.setBackground(BG);content.setBorder(BorderFactory.createEmptyBorder(24,10,0,0));root.add(content,BorderLayout.CENTER);frame.setContentPane(root);showAssistant();
     }
     private JButton button(String text){JButton b=new JButton(text);b.setForeground(GREEN);b.setBackground(PANEL);b.setFocusPainted(false);b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(34,57,70)),BorderFactory.createEmptyBorder(10,14,10,14)));return b;}
-    private void showLogin(){JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
+    private void showLogin(){if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
         JLabel title=new JLabel("RAM IA",SwingConstants.CENTER);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,30));p.add(title,c);c.gridy++;
         JLabel intro=new JLabel("Connecte-toi pour retrouver ton assistant.",SwingConstants.CENTER);intro.setForeground(GREEN);p.add(intro,c);c.gridy++;
         JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
@@ -101,6 +102,7 @@ public final class RamDesktopMain {
         return result;
     }
     private void navigate(String item){
+        if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}
         if("Assistant".equals(item)){showAssistant();return;}
         switch(item){
             case "Historique" -> loadRowsPage(item,api::conversations);
@@ -192,6 +194,7 @@ public final class RamDesktopMain {
                 }catch(Exception e){list.removeAll();JLabel failed=new JLabel(error(e));failed.setForeground(new Color(255,189,112));list.add(failed);list.revalidate();}}
             }.execute();};
         refresh.addActionListener(e->reload[0].run());reload[0].run();
+        notificationTimer=new javax.swing.Timer(30_000,e->reload[0].run());notificationTimer.start();
     }
     private void showMemoriesPage(){
         JPanel page=pagePanel("Mémoires");JPanel top=new JPanel(new BorderLayout(8,0));top.setOpaque(false);JTextField value=new JTextField();value.setToolTipText("Nouvelle mémoire");JButton add=button("Ajouter");top.add(value,BorderLayout.CENTER);top.add(add,BorderLayout.EAST);/* top controls are placed in the page body below */
