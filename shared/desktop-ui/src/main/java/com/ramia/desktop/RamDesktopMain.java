@@ -4,6 +4,9 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.geom.Path2D;
 import java.awt.event.*;
+import javax.sound.sampled.*;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.net.URI;
 import java.io.File;
 import java.time.*;
@@ -25,6 +28,8 @@ public final class RamDesktopMain {
     private final SystemActions systemActions=SystemActions.current();
     private String conversationId="";
     private volatile boolean busy;
+    private volatile TargetDataLine activeMicrophone;
+    private volatile boolean voiceOutputEnabled;
     private javax.swing.Timer notificationTimer;
 
     private RamDesktopMain(){String base=System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid");api=new DesktopApi(base);build();}
@@ -38,7 +43,7 @@ public final class RamDesktopMain {
         root.add(nav,BorderLayout.WEST);content.setBackground(BG);content.setBorder(BorderFactory.createEmptyBorder(24,10,0,0));root.add(content,BorderLayout.CENTER);frame.setContentPane(root);showAssistant();
     }
     private JButton button(String text){JButton b=new JButton(text);b.setForeground(GREEN);b.setBackground(PANEL);b.setFocusPainted(false);b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(34,57,70)),BorderFactory.createEmptyBorder(10,14,10,14)));return b;}
-    private void showLogin(){if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
+    private void showLogin(){stopMicrophone();conversationId="";transcript.setText("");voiceOutputEnabled=false;if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
         JLabel title=new JLabel("RAM IA",SwingConstants.CENTER);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,30));p.add(title,c);c.gridy++;
         JLabel intro=new JLabel("Connecte-toi pour retrouver ton assistant.",SwingConstants.CENTER);intro.setForeground(GREEN);p.add(intro,c);c.gridy++;
         JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
@@ -54,7 +59,7 @@ public final class RamDesktopMain {
         frame.setContentPane(p);frame.revalidate();frame.repaint();
     }
     private JPanel labeled(String label,JComponent field){JPanel p=new JPanel(new BorderLayout(4,4));p.setOpaque(false);JLabel l=new JLabel(label);l.setForeground(MUTED);field.setBackground(PANEL);field.setForeground(GREEN);if(field instanceof javax.swing.text.JTextComponent t)t.setCaretColor(CYAN);p.add(l,BorderLayout.NORTH);p.add(field,BorderLayout.CENTER);return p;}
-    private void enter(){showAssistant();refreshUsage();}
+    private void enter(){conversationId="";transcript.setText("");showAssistant();refreshUsage();}
     private void showAssistant(){
         frame.setContentPane(appRoot);content.removeAll();
         JPanel hero=new JPanel();hero.setOpaque(false);hero.setLayout(new BoxLayout(hero,BoxLayout.Y_AXIS));
@@ -64,9 +69,14 @@ public final class RamDesktopMain {
         JButton newConversation=button("Nouvelle conversation");newConversation.setAlignmentX(Component.CENTER_ALIGNMENT);newConversation.addActionListener(e->{if(busy){status.setText("Attends la fin de la réponse avant de créer une conversation.");return;}conversationId="";transcript.setText("RAM IA\nNouvelle conversation prête.\n\n");status.setText("Nouvelle conversation.");});
         hero.add(Box.createVerticalStrut(4));hero.add(orb);hero.add(Box.createVerticalStrut(5));hero.add(greeting);hero.add(Box.createVerticalStrut(5));hero.add(subtitle);hero.add(Box.createVerticalStrut(8));hero.add(newConversation);hero.add(Box.createVerticalStrut(15));
         content.add(hero,BorderLayout.NORTH);
-        transcript.setEditable(false);transcript.setLineWrap(true);transcript.setWrapStyleWord(true);transcript.setBackground(BG);transcript.setForeground(GREEN);transcript.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));transcript.setText("RAM IA\nLes conversations sont envoyées au backend configuré.\n\n");
+        transcript.setEditable(false);transcript.setLineWrap(true);transcript.setWrapStyleWord(true);transcript.setBackground(BG);transcript.setForeground(GREEN);transcript.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));if(conversationId.isBlank()&&transcript.getText().isBlank())transcript.setText("RAM IA\nLes conversations sont envoyées au backend configuré.\n\n");
         JScrollPane scroll=new JScrollPane(transcript);scroll.setBorder(BorderFactory.createLineBorder(new Color(34,57,70)));scroll.getViewport().setBackground(BG);content.add(scroll,BorderLayout.CENTER);
-        JPanel send=new JPanel(new BorderLayout(8,0));send.setOpaque(false);message.setBackground(PANEL);message.setForeground(GREEN);message.setCaretColor(CYAN);message.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));JButton sendButton=button("Envoyer");send.add(message,BorderLayout.CENTER);send.add(sendButton,BorderLayout.EAST);JPanel south=new JPanel(new BorderLayout(4,4));south.setOpaque(false);south.add(status,BorderLayout.NORTH);south.add(send,BorderLayout.SOUTH);content.add(south,BorderLayout.SOUTH);sendButton.addActionListener(e->send());message.addActionListener(e->send());status.setForeground(MUTED);content.revalidate();content.repaint();
+        JPanel send=new JPanel(new BorderLayout(8,0));send.setOpaque(false);message.setBackground(PANEL);message.setForeground(GREEN);message.setCaretColor(CYAN);message.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));
+        JButton voiceInput=button("Parler"),voiceOutput=button(voiceOutputEnabled?"Voix RAM : activée":"Voix RAM : désactivée"),sendButton=button("Envoyer");
+        voiceInput.addActionListener(e->toggleVoiceCapture(voiceInput));
+        voiceOutput.addActionListener(e->{voiceOutputEnabled=!voiceOutputEnabled;voiceOutput.setText(voiceOutputEnabled?"Voix RAM : activée":"Voix RAM : désactivée");if(!voiceOutputEnabled)status.setText("Lecture vocale désactivée.");});
+        JPanel controls=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));controls.setOpaque(false);controls.add(voiceInput);controls.add(voiceOutput);controls.add(sendButton);
+        send.add(message,BorderLayout.CENTER);send.add(controls,BorderLayout.EAST);JPanel south=new JPanel(new BorderLayout(4,4));south.setOpaque(false);south.add(status,BorderLayout.NORTH);south.add(send,BorderLayout.SOUTH);content.add(south,BorderLayout.SOUTH);sendButton.addActionListener(e->send());message.addActionListener(e->send());status.setForeground(MUTED);content.revalidate();content.repaint();
     }
     /** Reproduction Swing du double anneau bleu/cyan et de l'onde Jarvis de référence. */
     private static final class JarvisVisual extends JPanel {
@@ -85,7 +95,52 @@ public final class RamDesktopMain {
             g.setColor(new Color(30,210,255,100));g.setStroke(new BasicStroke(1));g.drawLine(left,base,left+width,base);g.dispose();
         }
     }
-    private void send(){String text=message.getText().trim();if(text.isEmpty()||busy)return;message.setText("");append("TOI",text);status.setText("RAM comprend la demande…");busy=true;new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.agentTurn(text,conversationId);}protected void done(){busy=false;try{Map<String,Object> r=get();append("RAM",Objects.toString(r.getOrDefault("content","Réponse vide du serveur.")));conversationId=Objects.toString(r.get("conversation_id"),conversationId);Object u=r.get("usage");if(u instanceof Map<?,?> m)usage.setText("PLAN "+Objects.toString(m.get("plan"),"—")+"  ·  "+Objects.toString(m.get("used"),"—")+" / "+Objects.toString(m.get("limit"),"—"));Object actions=r.get("actions");if(actions instanceof List<?> a&&!a.isEmpty())offerActions(a,text);status.setText("Je suis là si tu as besoin.");}catch(Exception ex){showError(ex);} }}.execute();}
+    private void send(){
+        String text=message.getText().trim();if(text.isEmpty()||busy)return;String turnConversationId=conversationId;message.setText("");append("TOI",text);status.setText("RAM comprend la demande…");busy=true;
+        new SwingWorker<Map<String,Object>,Void>(){
+            protected Map<String,Object> doInBackground()throws Exception{return api.agentTurn(text,turnConversationId);}
+            protected void done(){busy=false;try{
+                Map<String,Object> r=get();String answer=Objects.toString(r.getOrDefault("content","Réponse vide du serveur."));append("RAM",answer);conversationId=Objects.toString(r.get("conversation_id"),conversationId);
+                Object u=r.get("usage");if(u instanceof Map<?,?> m)usage.setText("PLAN "+Objects.toString(m.get("plan"),"—")+"  ·  "+Objects.toString(m.get("used"),"—")+" / "+Objects.toString(m.get("limit"),"—"));
+                Object actions=r.get("actions");if(actions instanceof List<?> a&&!a.isEmpty())offerActions(a,text);status.setText("Je suis là si tu as besoin.");
+                if(voiceOutputEnabled&&!answer.isBlank())new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return systemActions.speak(answer);}protected void done(){try{status.setText(get());}catch(Exception e){status.setText("Voix locale indisponible : "+error(e));}}}.execute();
+            }catch(Exception ex){showError(ex);}}
+        }.execute();
+    }
+    private void stopMicrophone(){
+        TargetDataLine line=activeMicrophone;
+        if(line!=null){activeMicrophone=null;try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}}
+    }
+    private void toggleVoiceCapture(JButton control){
+        if(activeMicrophone!=null){stopMicrophone();control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
+        if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
+        if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
+        try{
+            AudioFormat format=new AudioFormat(16000f,16,1,true,false);
+            TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));
+            line.open(format);line.start();activeMicrophone=line;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
+            Thread capture=new Thread(()->{
+                ByteArrayOutputStream pcm=new ByteArrayOutputStream();byte[] buffer=new byte[4096];
+                try{
+                    while(activeMicrophone==line&&line.isOpen()){
+                        int count=line.read(buffer,0,buffer.length);
+                        if(count>0){pcm.write(buffer,0,count);if(pcm.size()>=8*1024*1024-44)break;}
+                    }
+                }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;}
+                byte[] raw=pcm.toByteArray();
+                if(raw.length<8000){SwingUtilities.invokeLater(()->{control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
+                byte[] wav=toWav(raw,16000,1,16);
+                new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){control.setText("Parler");try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
+            },"ramia-microphone-capture");
+            capture.setDaemon(true);capture.start();
+        }catch(Exception e){activeMicrophone=null;control.setText("Parler");status.setText("Microphone indisponible : "+error(e));}
+    }
+    private static byte[] toWav(byte[] pcm,int sampleRate,int channels,int bits)throws java.io.IOException{
+        ByteArrayOutputStream out=new ByteArrayOutputStream(pcm.length+44);int byteRate=sampleRate*channels*bits/8,blockAlign=channels*bits/8;
+        out.write("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));writeLe(out,36+pcm.length,4);out.write("WAVEfmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII));writeLe(out,16,4);writeLe(out,1,2);writeLe(out,channels,2);writeLe(out,sampleRate,4);writeLe(out,byteRate,4);writeLe(out,blockAlign,2);writeLe(out,bits,2);out.write("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII));writeLe(out,pcm.length,4);out.write(pcm);return out.toByteArray();
+    }
+    private static void writeLe(ByteArrayOutputStream out,int value,int bytes){for(int i=0;i<bytes;i++)out.write((value>>(8*i))&0xff);}
+
     private void append(String who,String text){transcript.append(who+"\n"+text+"\n\n");transcript.setCaretPosition(transcript.getDocument().getLength());}
     private void offerActions(List<?> proposals,String userRequest){Thread worker=new Thread(()->{for(Object value:proposals){Map<String,Object> proposal=Json.obj(value);String action=Objects.toString(proposal.get("action"),"");Map<String,Object> params=Json.obj(proposal.get("params"));Map<String,Object> step=DesktopApi.map("action",action,"params",params,"requires_confirmation",true);Map<String,Object> plan=DesktopApi.map("intent",userRequest,"risk_level","high","steps",List.of(step));String taskId="";String taskIntent=userRequest.length()>500?userRequest.substring(0,500):userRequest;try{taskId=Objects.toString(api.createTask(taskIntent,plan,"HIGH").get("id"),"");}catch(Exception e){String message=error(e);SwingUtilities.invokeLater(()->append("RAM · ACTION",message));continue;}int[] answer={JOptionPane.NO_OPTION};try{SwingUtilities.invokeAndWait(()->answer[0]=JOptionPane.showConfirmDialog(frame,actionDescription(action,params),"Confirmer une action RAM IA",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE));}catch(Exception e){return;}try{if(answer[0]!=JOptionPane.YES_OPTION){api.confirmTask(taskId,false);SwingUtilities.invokeLater(()->append("RAM","Action annulée. Aucune action n’a été lancée."));continue;}api.confirmTask(taskId,true);String result;String outcome;if("web.browser.mission".equals(action)){Map<String,Object> browser=runBrowserMissionBlocking(Objects.toString(params.get("mission"),""));result=Objects.toString(browser.get("content"),"Mission Web terminée.");outcome="completed".equals(browser.get("status"))?"SUCCEEDED":"REDIRECTED";}else{result=executeLocalAction(action,params);outcome="phone.screen.read".equals(action)?"FAILED":"REDIRECTED";}api.logAction(taskId,action,System.getProperty("os.name"),outcome,result);api.completeTask(taskId);String finalResult=result;SwingUtilities.invokeLater(()->append("RAM · ACTION",finalResult+"\nRésultat enregistré dans Tâches."));}catch(Exception e){String detail=error(e);try{api.logAction(taskId,action,System.getProperty("os.name"),"FAILED",detail);api.completeTask(taskId);}catch(Exception ignored){}SwingUtilities.invokeLater(()->append("RAM · ACTION",detail));}}},"ramia-confirmed-actions");worker.setDaemon(true);worker.start();}
     private String actionDescription(String action,Map<String,Object> p){return switch(action){case "phone.app.open"->"Ouvrir l’application prise en charge : "+p.get("app")+" ?";case "phone.settings.open","phone.settings.open_wifi"->"Ouvrir les réglages système "+p.getOrDefault("section","Wi-Fi")+" ? Tu effectueras toi-même la modification.";case "web.open"->"Ouvrir cette adresse HTTPS dans le navigateur :\n"+p.get("url");case "phone.call.prepare"->"Ouvrir le gestionnaire d’appel avec ce numéro ? RAM ne passera pas l’appel.";case "whatsapp.message.prepare"->"Préparer un message WhatsApp ? Le texte sera prérempli, mais ne sera pas envoyé par RAM.";case "social.post.prepare"->"Copier le brouillon et ouvrir le réseau social ? RAM ne publiera rien.";case "social.comment.prepare"->"Copier le commentaire et ouvrir sa page ? RAM ne publiera rien.";case "phone.screen.read"->"Cette version desktop ne peut pas lire le contenu global de l’écran.";case "web.browser.mission"->"Lancer une mission dans le navigateur distant RAM ? Les actions sensibles demanderont une confirmation supplémentaire.";default->"Action non reconnue : "+action+". Continuer ?";};}
@@ -103,6 +158,7 @@ public final class RamDesktopMain {
         return result;
     }
     private void navigate(String item){
+        stopMicrophone();
         if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}
         if("Assistant".equals(item)){showAssistant();return;}
         switch(item){
