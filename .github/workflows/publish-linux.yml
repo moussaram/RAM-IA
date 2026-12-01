@@ -1,0 +1,53 @@
+name: Publish RAM IA Linux packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-packages:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Install Linux package tools
+        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm
+      - name: Build Linux packages
+        run: bash ./gradlew -p apps/desktop :linux:packageDeb :linux:packageRpm :linux:packageAppImage
+      - name: Prepare stable download filenames
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          deb="$(find apps/linux/build/distributions -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          rpm_file="$(find apps/linux/build/distributions -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+          app_dir="apps/linux/build/distributions/RAM-IA"
+          test -n "$deb" && test -n "$rpm_file" && test -d "$app_dir"
+          cp "$deb" release-assets/ram-ia-linux-x64.deb
+          cp "$rpm_file" release-assets/ram-ia-linux-x64.rpm
+          tar -C apps/linux/build/distributions -czf release-assets/ram-ia-linux-x64.tar.gz RAM-IA
+          cd release-assets
+          sha256sum ram-ia-linux-x64.deb ram-ia-linux-x64.rpm ram-ia-linux-x64.tar.gz > SHA256SUMS.txt
+      - name: Publish GitHub release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: RAM IA ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/ram-ia-linux-x64.deb
+            release-assets/ram-ia-linux-x64.rpm
+            release-assets/ram-ia-linux-x64.tar.gz
+            release-assets/SHA256SUMS.txt
