@@ -154,6 +154,18 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                             } catch(e:Exception) { status=if(e is ApiException) e.message ?: "Erreur API" else e.message ?: "Heure invalide (HH:mm).";loading=false }
                         }
                     }) { Text(if(loading) "Création…" else "Créer un rappel quotidien") }
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(rows,key={it.optString("id")}) { row ->
+                            Column(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF101925),RoundedCornerShape(12.dp)).padding(14.dp)) {
+                                Text(row.optString("name"),color=RamColors.TerminalGreen)
+                                Text("${row.optString("status")} · prochaine exécution : ${row.optString("next_run")}",color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.labelSmall)
+                                Row {
+                                    TextButton(onClick={scope.launch { try { api.setAutomationStatus(row.optString("id"),if(row.optString("status")=="ACTIVE") "PAUSED" else "ACTIVE"); load("Automatisations") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text(if(row.optString("status")=="ACTIVE") "Pause" else "Reprendre") }
+                                    TextButton(onClick={scope.launch { try { api.deleteAutomation(row.optString("id")); load("Automatisations") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text("Supprimer") }
+                                }
+                            }
+                        }
+                    }
                 }
                 "Mémoires" -> {
                     Text("Ajoutez uniquement les informations que vous choisissez de conserver. L’ajout et la modification demandent Pro.", color=RamColors.TerminalGreen.copy(alpha = 0.78f), style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(vertical=8.dp))
