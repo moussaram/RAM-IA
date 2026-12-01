@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS telegram_pairings(code_hash TEXT PRIMARY KEY, user_id
 CREATE TABLE IF NOT EXISTS telegram_links(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, chat_id TEXT NOT NULL UNIQUE, linked_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS user_mcp_tools(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tool_name TEXT NOT NULL, enabled_at TEXT NOT NULL, PRIMARY KEY(user_id,tool_name));
 CREATE INDEX IF NOT EXISTS idx_agent_notifications_user ON agent_notifications(user_id,delivered_at,created_at DESC);
-CREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY, subject_hash TEXT NOT NULL, action TEXT NOT NULL, succeeded INTEGER NOT NULL, attempted_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY, subject_hash TEXT NOT NULL, action TEXT NOT NULL, succeeded INTEGER NOT NULL, attempted_at INTEGER NOT NULL);\nCREATE TABLE IF NOT EXISTS oauth_accounts(provider TEXT NOT NULL, provider_subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY(provider,provider_subject), UNIQUE(provider,user_id));\nCREATE TABLE IF NOT EXISTS oauth_login_codes(code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, used_at INTEGER);
 CREATE TABLE IF NOT EXISTS newsletter_subscribers(email TEXT PRIMARY KEY COLLATE NOCASE, confirmation_hash TEXT, confirmation_expires_at INTEGER, unsubscribe_hash TEXT, subscribed_at TEXT, verified_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
