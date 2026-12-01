@@ -77,3 +77,36 @@ def test_render_blueprint_declares_every_environment_template_variable():
     env_keys = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", env_template, re.MULTILINE))
     render_keys = set(re.findall(r"^\s+- key: ([A-Z][A-Z0-9_]*)", blueprint, re.MULTILINE))
     assert env_keys == render_keys
+
+def test_integration_status_lists_missing_variable_names_without_values():
+    config = Settings(
+        jwt_secret="",
+        openai_api_key="",
+        google_client_id="",
+        google_client_secret="",
+        github_client_id="",
+        github_client_secret="",
+        apple_client_id="",
+        apple_team_id="",
+        apple_key_id="",
+        apple_private_key="",
+        smtp_host="",
+        smtp_user="",
+        smtp_password="",
+        smtp_from="",
+        saspay_api_key="",
+        saspay_webhook_secret="",
+    )
+    status = integration_status(config)
+    missing = status["missing_variables"]
+
+    assert "RAMIA_JWT_SECRET (minimum 32 characters)" in missing
+    assert "OPENAI_API_KEY" in missing
+    assert "GOOGLE_CLIENT_ID" in missing
+    assert "GOOGLE_CLIENT_SECRET" in missing
+    assert "GITHUB_CLIENT_ID" in missing
+    assert "APPLE_PRIVATE_KEY" in missing
+    assert "RAMIA_SMTP_HOST" in missing
+    assert "SASPAY_API_KEY" in missing
+    assert "SASPAY_WEBHOOK_SIGNING_SECRET" in missing
+    assert "openai-secret" not in repr(status)
