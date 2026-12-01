@@ -591,6 +591,18 @@ async def analyze_vision(x:VisionIn,u=Depends(pro)):
     if not image or len(image)>8*1024*1024: raise HTTPException(413,"Image vide ou supérieure à 8 Mo")
     try: return await vision_provider.analyze(image,x.question)
     except RuntimeError: raise HTTPException(503,"Fournisseur de vision non configuré ; image non conservée")
+@app.post('/agent/sandbox/execute')
+async def execute_sandbox(x:SandboxExecuteIn,u=Depends(pro)):
+    if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant toute exécution.")
+    if x.argv[0] not in {"python","python3"}: raise HTTPException(422,"Seule l’exécution Python est activée dans le sandbox.")
+    if not any(item.path=="main.py" for item in x.files): raise HTTPException(422,"Le fichier main.py est obligatoire.")
+    try:
+        from .sandbox_client import execute, SandboxUnavailable
+        result=await asyncio.to_thread(execute,u['id'],x.argv,x.files,x.timeout_seconds)
+        return result
+    except SandboxUnavailable as error:
+        raise HTTPException(503,str(error))
+
 @app.post('/agent/tasks',status_code=201)
 def create_task(x:TaskIn,u=Depends(user)):
     steps=x.plan.get('steps')
