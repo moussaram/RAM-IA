@@ -69,18 +69,20 @@
         sessionStorage.setItem('ramia_voice_consent_upload','yes');
       }
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setStatus('Ce navigateur ne permet pas l’enregistrement vocal. Utilise le texte.',true);return;}
+      const capturePage=activePage;
       let stream;
       try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});}
-      catch(error){setStatus('Accès au microphone refusé ou indisponible.',true);return;}
+      catch(error){if(activePage==='chat')setStatus('Accès au microphone refusé ou indisponible.',true);return;}
+      if(activePage!==capturePage||activePage!=='chat'){stream.getTracks().forEach(track=>track.stop());return;}
       const mimeCandidates=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'];
       const mimeType=mimeCandidates.find(type=>MediaRecorder.isTypeSupported(type));
-      const chunks=[];let cancelled=false;let timer=null;
+      const chunks=[];let cancelled=false;let timer=null;const controller=new AbortController();
       try{recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);}catch(error){stream.getTracks().forEach(track=>track.stop());setStatus('Impossible de démarrer l’enregistrement audio.',true);return;}
       const current=recorder;activeRecorder=current;
-      activeRecorderCancel=()=>{cancelled=true;if(timer)clearTimeout(timer);if(current.state==='recording')current.stop();};
+      activeRecorderCancel=()=>{cancelled=true;if(timer)clearTimeout(timer);stream.getTracks().forEach(track=>track.stop());if(current.state==='recording')current.stop();controller.abort();};
       current.ondataavailable=event=>{if(event.data&&event.data.size)chunks.push(event.data);};
       current.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute… clique sur Arrêter lorsque tu as terminé.');};
-      current.onerror=()=>setStatus('La capture audio a échoué. Réessaie ou utilise le texte.',true);
+      current.onerror=()=>{if(!cancelled&&activePage==='chat')setStatus('La capture audio a échoué. Réessaie ou utilise le texte.',true);};
       current.onstop=async()=>{
         if(timer)clearTimeout(timer);visual.classList.remove('listening');
         if(cancelled){stream.getTracks().forEach(track=>track.stop());if(activeRecorder===current)activeRecorder=null;if(activeRecorderCancel)activeRecorderCancel=null;recorder=null;voiceButton.textContent='Parler';return;}
@@ -89,7 +91,7 @@
           const wav=await encodeBrowserAudioAsWav(new Blob(chunks,{type:current.mimeType||'audio/webm'}));
           if(wav.size>8*1024*1024)throw Error('La capture dépasse la limite de 8 Mo. Enregistre un message plus court.');
           const formData=new FormData();formData.append('audio',wav,'ramia-capture.wav');
-          const result=await request('/voice/transcribe',{method:'POST',body:formData});
+          const result=await request('/voice/transcribe',{method:'POST',body:formData,signal:controller.signal});
           if(cancelled||activePage!=='chat')return;
           const transcript=String(result.text||'').trim();
           if(!transcript)throw Error('Aucune parole claire détectée. Réessaie.');
