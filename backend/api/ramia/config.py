@@ -127,7 +127,7 @@ def integration_status(config: Settings = settings) -> dict:
 
     return {
         "runtime": runtime,
-        "openai": bool(config.openai_api_key.strip()),
+        "openai": require(("OPENAI_API_KEY",), (config.openai_api_key,)),
         "smtp": require(
             ("RAMIA_SMTP_HOST", "RAMIA_SMTP_USER", "RAMIA_SMTP_PASSWORD", "RAMIA_SMTP_FROM"),
             (config.smtp_host, config.smtp_user, config.smtp_password, config.smtp_from),
