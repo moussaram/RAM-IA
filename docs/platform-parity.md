@@ -14,8 +14,8 @@ Mise à jour : 1er décembre 2026. Les statuts décrivent le code présent sur l
 | Vision avec consentement | [~] | [~] | [~] | [~] | [~] |
 | Web Agent et confirmations | [~] | [~] | [~] | [~] | [~] |
 | Actions locales autorisées | [~] Android intents/accessibilité ponctuelle | [~] Windows allowlist | [~] Launch Services | [~] xdg-open, GNOME/KDE, notify-send | [!] navigateur limité |
-| Dictée vocale | [~] SpeechRecognizer Android | [ ] | [ ] | [ ] | [~] Web Speech API si supportée |
-| Lecture vocale | [~] TextToSpeech Android | [ ] | [ ] | [ ] | [~] speechSynthesis si supportée |
+| Dictée vocale | [~] SpeechRecognizer Android | [~] Java Sound + API transcription | [~] Java Sound + API transcription | [~] Java Sound + API transcription | [~] Web Speech API si supportée |
+| Lecture vocale | [~] TextToSpeech Android | [~] System.Speech | [~] say | [~] espeak/espeak-ng/speech-dispatcher | [~] speechSynthesis si supportée |
 | Notifications / rappels | [~] WorkManager, vérification toutes les 15 min | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte |
 | Automatisations | [~] rappels quotidiens côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur |
 | Paquets installables | [~] APK à valider | [~] MSI/EXE à produire | [~] APP/DMG à produire | [~] DEB/RPM/app-image à produire | [~] site Web |
@@ -28,7 +28,7 @@ Sur Android, les rappels quotidiens sont créés via le serveur. WorkManager vé
 
 ## Voix
 
-Android utilise les services vocaux du système. Le Web utilise SpeechRecognition et speechSynthesis lorsque le navigateur les expose ; le texte reste disponible en cas d’absence de support. Les clients Windows, macOS et Linux n’ont pas encore de capture micro ni de lecture vocale intégrée. La parité vocale desktop reste donc incomplète.
+Android utilise les services vocaux du système. Le Web utilise SpeechRecognition et speechSynthesis lorsque le navigateur les expose ; le texte reste disponible en cas d’absence de support. Les clients Windows, macOS et Linux disposent maintenant d’une capture micro explicite (Java Sound, WAV envoyé à l’API de transcription) et d’une lecture vocale locale (System.Speech, say, espeak/espeak-ng ou speech-dispatcher). Les moteurs et permissions dépendent du système ; aucun essai matériel réel n’a encore été effectué.
 
 ## Linux : portée du premier incrément
 
