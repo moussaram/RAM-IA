@@ -650,7 +650,7 @@ async def mcp_call(x:McpCallIn,u=Depends(pro)):
 def telegram_pair(u=Depends(user)):
     if not settings.telegram_bot_token or not settings.telegram_webhook_secret:
         raise HTTPException(503,"La passerelle Telegram n’est pas configurée sur le serveur.")
-    code=new_code(); expires=int(time.time())+600
+    code=secrets.token_urlsafe(9); expires=int(time.time())+600
     with connect() as db:
         db.execute("DELETE FROM telegram_pairings WHERE expires_at<?",(int(time.time()),))
         db.execute("INSERT INTO telegram_pairings(code_hash,user_id,expires_at) VALUES(?,?,?)",(hash_code(code),u['id'],expires))
