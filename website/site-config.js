@@ -1,3 +1,2 @@
-/* Set apiBaseUrl at deployment to the backend origin, or keep /api when the
-   web host reverse-proxies /api/* to FastAPI on the same origin. */
-window.RAMIA_SITE_CONFIG = Object.assign({ apiBaseUrl: "/api" }, window.RAMIA_SITE_CONFIG || {});
+/* Same-origin API by default. Set apiBaseUrl to the full backend origin for a separate web host, or /api when a reverse proxy is configured. */
+window.RAMIA_SITE_CONFIG = Object.assign({ apiBaseUrl: "" }, window.RAMIA_SITE_CONFIG || {});
