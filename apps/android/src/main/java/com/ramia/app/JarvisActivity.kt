@@ -16,6 +16,7 @@ import com.ramia.data.network.RamApi
 class JarvisActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationInboxWorker.schedule(applicationContext)
         val api = RamApi(BuildConfig.RAMIA_API_BASE_URL, TokenVault(this))
         val backend = ViewModelProvider(this, viewModelFactory {
             initializer { RamBackendImpl(applicationContext, api) }
