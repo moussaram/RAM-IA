@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
         await browser_agent.close()
 
 app=FastAPI(title="RAM IA API",version="0.1.0",lifespan=lifespan)
-app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or "oauth-disabled-without-jwt-secret", same_site="lax", https_only=settings.oauth_api_public_url.startswith("https://"))
+app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or "oauth-disabled-without-jwt-secret", same_site="none", https_only=True)
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
 def uid(): return str(uuid.uuid4())
@@ -145,6 +145,7 @@ async def oauth_start(provider:str, request:Request):
     return await authorize_redirect(client,request,callback,provider)
 
 @app.get('/auth/oauth/{provider}/callback')
+@app.post('/auth/oauth/{provider}/callback')
 async def oauth_callback(provider:str, request:Request):
     client=get_oauth_client(provider)
     try:
