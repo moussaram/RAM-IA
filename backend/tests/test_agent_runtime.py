@@ -37,3 +37,21 @@ def test_terminal_is_read_only_and_confined(runtime_env):
         runtime.run_readonly_command(uid,["cat","/etc/passwd"])
     with pytest.raises(ValueError):
         runtime.run_readonly_command(uid,["git","push"])
+
+
+def test_central_tool_registry_is_strict_and_account_scoped(runtime_env):
+    from ramia import agent_tools
+    a="11111111-1111-4111-8111-111111111111"
+    b="22222222-2222-4222-8222-222222222222"
+    runtime.save_skill(a,"python-helper","Aide Python","Écrire des tests avant les changements.")
+    result=agent_tools.execute("skills_search",{"query":"python tests"},a)
+    assert result["ok"] is True
+    assert "python-helper" in result["result"]["skills"]
+    other=agent_tools.execute("skills_search",{"query":"python tests"},b)
+    assert other["ok"] is True
+    assert other["result"]["skills"] == ""
+    rejected=agent_tools.execute("workspace_read",{"path":"../../etc/passwd"},a)
+    assert rejected["ok"] is False
+    unknown=agent_tools.execute("run_shell",{"command":"id"},a)
+    assert unknown["ok"] is False
+    assert all(tool["strict"] is True for tool in agent_tools.definitions())
