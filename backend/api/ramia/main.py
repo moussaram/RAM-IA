@@ -967,6 +967,8 @@ def definitive_saspay_rejection(error_text: str) -> bool:
 
 @app.post('/payments/init', status_code=201)
 async def checkout(x: CheckoutIn, u=Depends(user)):
+    check_auth_limit('payment_create',u["id"],5,3600)
+    record_auth_attempt('payment_create',u["id"],False)
     if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503, "SasPay n’est pas configuré côté serveur")
     if x.method == "momo":
