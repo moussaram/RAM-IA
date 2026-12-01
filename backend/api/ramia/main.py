@@ -1044,7 +1044,7 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
 @app.get('/subscription/payments/pending')
 def pending_subscription_payment(u=Depends(user)):
     with connect() as db:
-        row=db.execute("SELECT id,status,provider_ref,checkout_url,method,created_at FROM payments WHERE user_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1",(u["id"],)).fetchone()
+        row=db.execute("SELECT id,status,provider_ref,checkout_url,method,country_code,network,phone_hash,created_at FROM payments WHERE user_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1",(u["id"],)).fetchone()
     if not row: return {"id":None,"status":"NONE","retry_required":False}
     return {"id":row["id"],"status":row["status"],"retry_required":not bool(row["provider_ref"]) and bool(row["phone_hash"]),"needs_support":not bool(row["provider_ref"]) and not bool(row["phone_hash"]),"checkout_url":row["checkout_url"],"method":row["method"],"country_code":row["country_code"],"network":row["network"],"created_at":row["created_at"]}
 
