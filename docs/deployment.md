@@ -11,6 +11,16 @@ RAM IA n’est pas prêt à être déployé publiquement avec la configuration p
 
 Le backend actuel utilise SQLite; conserver un seul worker tant que ce choix est maintenu. Ne pas considérer `/health` comme test d’authentification OpenAI ou de paiement.
 
+### URLs de retour OAuth pour l’instance Render actuelle
+
+Le site et l’API RAM IA utilisent la même origine : `https://ram-ia.onrender.com`. Définir `RAMIA_API_PUBLIC_URL` et `RAMIA_WEB_BASE_URL` sur cette origine. Enregistrer exactement les URL suivantes dans les consoles des fournisseurs :
+
+- Google : `https://ram-ia.onrender.com/auth/oauth/google/callback`
+- GitHub : `https://ram-ia.onrender.com/auth/oauth/github/callback`
+- Apple : `https://ram-ia.onrender.com/auth/oauth/apple/callback`
+
+Le site utilise par défaut les routes API sur la même origine, sans préfixe `/api`. Si le site est déplacé sur un domaine distinct, définir `RAMIA_WEB_BASE_URL` et `apiBaseUrl` en conséquence. Pour Apple, déclarer aussi le domaine et l’URL de retour dans la configuration Sign in with Apple du Services ID.
+
 ## Clients et site
 
 - Android : définir `ramiaApiBaseUrl` en HTTPS, construire APK/AAB, signer avec une clé de release protégée, puis tester permissions, micro, notifications, liens de paiement et automatisations sur appareil.
