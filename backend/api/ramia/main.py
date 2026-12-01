@@ -1038,7 +1038,7 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
             raise HTTPException(502, "SasPay a refusé le paiement. Tu peux réessayer avec de nouvelles informations.") from error
         # Keep the local payment ID so the same SasPay idempotency key can be retried.
         return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"message":"La réponse de SasPay n’a pas pu être confirmée. Relance la vérification avec le même paiement.","subscription":subscription_for(u["id"])}
-    return {"id":payment_id,"status":"PENDING" if status == "PENDING" else "SUCCESS","checkout_url":checkout_url,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
+    return {"id":payment_id,"status":status,"retry_required":False,"checkout_url":checkout_url,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
 
 
 @app.get('/subscription/payments/{payment_id}')
@@ -1053,6 +1053,8 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
 
 @app.post('/subscription/payments/{payment_id}/retry', status_code=202)
 async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(user)):
+    check_auth_limit('payment_retry',u["id"],5,900)
+    record_auth_attempt('payment_retry',u["id"],False)
     if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503,"SasPay n’est pas configuré côté serveur")
     if not settings.public_base_url.startswith("https://"):
