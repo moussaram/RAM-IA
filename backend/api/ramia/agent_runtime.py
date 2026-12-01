@@ -77,21 +77,67 @@ def write_workspace_file(user_id: str, relative: str, content: str) -> dict:
     return {"path":str(path.relative_to(_workspace(user_id))),"bytes":path.stat().st_size}
 
 _READ_ONLY_COMMANDS={"pwd","ls","find","cat","grep","head","tail","wc","git"}
+
 def run_readonly_command(user_id: str, argv: list[str]) -> dict:
-    if not argv or len(argv)>12 or argv[0] not in _READ_ONLY_COMMANDS:
-        raise ValueError("Commande non autorisée. Outils disponibles : pwd, ls, find, cat, grep, head, tail, wc et git en lecture seule.")
-    if any(not isinstance(a,str) or len(a)>500 or "\\x00" in a for a in argv):
-        raise ValueError("Argument de commande interdit")
-    # Arguments are restricted to the account workspace; no absolute paths,
-    # parent traversal, command substitution, redirection, or find execution.
-    for arg in argv[1:]:
-        if arg.startswith("/") or ".." in Path(arg).parts or any(ch in arg for ch in (";", "|", "&", "$", "`", ">", "<", "\\n", "\\r")):
-            raise ValueError("Argument de commande interdit")
-        if arg in {"-exec","-execdir","-delete","-ok","-okdir","--exec","--delete"}:
-            raise ValueError("Option de commande interdite")
-    if argv[0]=="git" and (len(argv)<2 or argv[1] not in {"status","diff","log","show"}):
-        raise ValueError("Seules les commandes git status, diff, log et show sont autorisées")
-    result=subprocess.run(argv,cwd=_workspace(user_id),capture_output=True,text=True,timeout=10,check=False,env={"PATH":os.getenv("PATH","/usr/bin:/bin"),"LANG":"C.UTF-8"})
+    """Run a deliberately small read-only command grammar inside one user's workspace."""
+    if not isinstance(argv,list) or not argv or len(argv)>12:
+        raise ValueError("Commande invalide.")
+    if any(not isinstance(arg,str) or len(arg)>500 or "\x00" in arg for arg in argv):
+        raise ValueError("Argument de commande interdit.")
+    command=argv[0]
+    if command not in _READ_ONLY_COMMANDS:
+        raise ValueError("Commande non autorisée.")
+    if any(any(ch in arg for ch in (";", "|", "&", "$", "`", ">", "<", "\n", "\r")) for arg in argv[1:]):
+        raise ValueError("Argument de commande interdit.")
+
+    if command=="pwd":
+        if len(argv)!=1: raise ValueError("pwd n'accepte aucun argument.")
+    elif command=="git":
+        # Never pass arbitrary Git options: --output and related flags can write files.
+        safe_git={
+            ("git","status"),("git","status","--short"),
+            ("git","diff"),("git","diff","--stat"),
+            ("git","log","-n","10","--oneline"),("git","show","--stat"),
+        }
+        if tuple(argv) not in safe_git:
+            raise ValueError("Git en lecture seule : status, status --short, diff, diff --stat, log -n 10 --oneline ou show --stat uniquement.")
+    elif command=="find":
+        if len(argv)<2: raise ValueError("find nécessite un dossier de départ.")
+        _safe_path(user_id,argv[1])
+        index=2
+        while index<len(argv):
+            option=argv[index]
+            if option=="-maxdepth":
+                if index+1>=len(argv) or not argv[index+1].isdigit() or not 1<=int(argv[index+1])<=5:
+                    raise ValueError("Profondeur find invalide.")
+                index+=2
+            elif option=="-type":
+                if index+1>=len(argv) or argv[index+1] not in {"f","d"}:
+                    raise ValueError("Type find invalide.")
+                index+=2
+            elif option in {"-name","-iname"}:
+                if index+1>=len(argv) or not re.fullmatch(r"[A-Za-z0-9_.*?-]{1,80}",argv[index+1]):
+                    raise ValueError("Motif find invalide.")
+                index+=2
+            elif option=="-print":
+                index+=1
+            else:
+                raise ValueError("Option find non autorisée en mode lecture seule.")
+    elif command=="grep":
+        if len(argv)<3 or argv[1].startswith("-"):
+            raise ValueError("Utilisation autorisée : grep motif fichier.")
+        for path in argv[2:]:
+            if path.startswith("-"): raise ValueError("Option grep non autorisée.")
+            _safe_path(user_id,path)
+    else:
+        # File utilities accept relative paths only, with no output/redirection flags.
+        if command in {"cat","head","tail","wc","ls"}:
+            for path in argv[1:]:
+                if path.startswith("-"): raise ValueError("Option non autorisée en mode lecture seule.")
+                _safe_path(user_id,path)
+
+    result=subprocess.run(argv,cwd=_workspace(user_id),capture_output=True,text=True,timeout=10,check=False,
+                          env={"PATH":os.getenv("PATH","/usr/bin:/bin"),"LANG":"C.UTF-8"})
     return {"exit_code":result.returncode,"stdout":result.stdout[:20_000],"stderr":result.stderr[:5_000]}
 
 def retrieve_skills_context(user_id: str, query: str, max_chars: int=9000) -> str:
