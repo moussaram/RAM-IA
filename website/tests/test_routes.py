@@ -35,6 +35,8 @@ def test_site_links_resolve_and_local_anchors_exist():
         for link in parser.links:
             target=urlsplit(link)
             if target.scheme or target.netloc: continue
+            # /api/* paths are backend routes, not static files inside website/.
+            if target.path.startswith("/api/"): continue
             if target.path:
                 destination=(ROOT / target.path.lstrip("/")) if target.path.startswith("/") else (html.parent / target.path).resolve()
                 assert destination.exists() or ((destination / "index.html").exists()), f"broken link {link} in {html}"
