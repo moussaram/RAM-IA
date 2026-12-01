@@ -90,6 +90,7 @@
           if(wav.size>8*1024*1024)throw Error('La capture dépasse la limite de 8 Mo. Enregistre un message plus court.');
           const formData=new FormData();formData.append('audio',wav,'ramia-capture.wav');
           const result=await request('/voice/transcribe',{method:'POST',body:formData});
+          if(cancelled||activePage!=='chat')return;
           const transcript=String(result.text||'').trim();
           if(!transcript)throw Error('Aucune parole claire détectée. Réessaie.');
           input.value=transcript;input.focus();setStatus('Transcription prête. Relis-la puis appuie sur Envoyer.');
