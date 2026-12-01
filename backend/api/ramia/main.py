@@ -1046,7 +1046,7 @@ def pending_subscription_payment(u=Depends(user)):
     with connect() as db:
         row=db.execute("SELECT id,status,provider_ref,checkout_url,method,created_at FROM payments WHERE user_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1",(u["id"],)).fetchone()
     if not row: return {"id":None,"status":"NONE","retry_required":False}
-    return {"id":row["id"],"status":row["status"],"retry_required":not bool(row["provider_ref"]),"checkout_url":row["checkout_url"],"method":row["method"],"created_at":row["created_at"]}
+    return {"id":row["id"],"status":row["status"],"retry_required":not bool(row["provider_ref"]) and bool(row["phone_hash"]),"needs_support":not bool(row["provider_ref"]) and not bool(row["phone_hash"]),"checkout_url":row["checkout_url"],"method":row["method"],"country_code":row["country_code"],"network":row["network"],"created_at":row["created_at"]}
 
 @app.get('/subscription/payments/{payment_id}')
 async def subscription_payment_status(payment_id: str, u=Depends(user)):
@@ -1055,7 +1055,7 @@ async def subscription_payment_status(payment_id: str, u=Depends(user)):
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
     result = await reconcile_payment(payment_id)
-    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"],"checkout_url":result["checkout_url"],"subscription":subscription_for(u["id"])}
+    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"] and bool(result["phone_hash"]),"needs_support":result["status"]=="PENDING" and not result["provider_ref"] and not bool(result["phone_hash"]),"checkout_url":result["checkout_url"],"method":result["method"],"country_code":result["country_code"],"network":result["network"],"subscription":subscription_for(u["id"])}
 
 
 @app.post('/subscription/payments/{payment_id}/retry', status_code=202)
@@ -1074,6 +1074,12 @@ async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(u
         raise HTTPException(409,"Ce paiement n’est plus en attente de création. Vérifiez son statut.")
     if x.method!=payment["method"]:
         raise HTTPException(422,"Le moyen de paiement doit rester identique pour réutiliser cette demande.")
+    if not payment["phone_hash"]:
+        raise HTTPException(409,"Cette demande de paiement est trop ancienne pour être relancée automatiquement. Vérifie son statut ou contacte le support.")
+    expected_country=x.country_code.upper() if x.country_code else None
+    expected_network=x.network or ("card" if x.method=="card" else None)
+    if payment["country_code"]!=expected_country or payment["network"]!=expected_network or not secrets.compare_digest(payment["phone_hash"],hash_code(x.phone)):
+        raise HTTPException(422,"Pour éviter un doublon, réutilise exactement le même pays, opérateur et numéro que lors de la première demande.")
     if x.method=="momo":
         if not x.country_code or not x.network: raise HTTPException(422,"Choisissez un pays et un opérateur Mobile Money")
         try: available=await saspay.payment_network_available(x.country_code.upper(),x.network)
