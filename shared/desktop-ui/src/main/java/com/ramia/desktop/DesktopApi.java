@@ -57,9 +57,9 @@ final class DesktopApi {
         if(wav==null||wav.length==0||wav.length>8*1024*1024)throw new IllegalArgumentException("Capture audio vide ou trop volumineuse.");
         String boundary="----RAMIA"+UUID.randomUUID().toString().replace("-","");
         java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
-        body.write(("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"audio\\"; filename=\\"ramia.wav\\"\\r\\nContent-Type: audio/wav\\r\\n\\r\\n").getBytes(StandardCharsets.UTF_8));
+        body.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"ramia.wav\"\r\nContent-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         body.write(wav);
-        body.write(("\\r\\n--"+boundary+"--\\r\\n").getBytes(StandardCharsets.UTF_8));
+        body.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
         HttpRequest.Builder request=HttpRequest.newBuilder(URI.create(base+"/voice/transcribe")).timeout(Duration.ofSeconds(90))
             .header("Accept","application/json").header("Content-Type","multipart/form-data; boundary="+boundary);
         if(accessToken!=null)request.header("Authorization","Bearer "+accessToken);
