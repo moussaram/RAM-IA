@@ -2,6 +2,7 @@
   'use strict';
   const apiBase=(window.RAMIA_SITE_CONFIG?.apiBaseUrl||'/api').replace(/\/$/,'');
   const loginView=document.querySelector('#login-view'),appView=document.querySelector('#app-view'),loginForm=document.querySelector('#login-form');
+  const forgotToggle=document.querySelector('#forgot-password-toggle'),forgotForm=document.querySelector('#forgot-password-form'),resetForm=document.querySelector('#reset-password-form');
   const loginStatus=document.querySelector('#login-status'),status=document.querySelector('#app-status'),content=document.querySelector('#page-content'),title=document.querySelector('#page-title'),quota=document.querySelector('#quota');
   let access=sessionStorage.getItem('ramia_access_token')||'',refresh=sessionStorage.getItem('ramia_refresh_token')||'',activePage='chat',activeConversationId=sessionStorage.getItem('ramia_active_conversation_id')||'';
   let activeRecognition=null,notificationLoading=false;
@@ -19,6 +20,10 @@
   let voiceEnabled=false;
   async function login(email,password){const tokens=await request('/auth/login',jsonBody({email,password}),false);access=tokens.access_token;refresh=tokens.refresh_token;sessionStorage.setItem('ramia_access_token',access);sessionStorage.setItem('ramia_refresh_token',refresh);await showApp();}
   loginForm.addEventListener('submit',async e=>{e.preventDefault();loginStatus.className='status';loginStatus.textContent='Connexion…';try{await login(loginForm.elements.email.value.trim(),loginForm.elements.password.value);loginStatus.textContent='';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
+  forgotToggle.addEventListener('click',()=>{forgotForm.hidden=!forgotForm.hidden;resetForm.hidden=true;if(!forgotForm.hidden)forgotForm.elements.email.value=loginForm.elements.email.value.trim();});
+  forgotForm.addEventListener('submit',async e=>{e.preventDefault();const email=forgotForm.elements.email.value.trim();loginStatus.className='status';loginStatus.textContent='Demande en cours…';try{await request('/auth/forgot-password',jsonBody({email}),false);resetForm.elements.email.value=email;resetForm.hidden=false;loginStatus.textContent='Si un compte vérifié correspond à cette adresse et si l’e-mail est disponible, un code sera envoyé. Il expire dans 15 minutes.';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
+  resetForm.addEventListener('submit',async e=>{e.preventDefault();loginStatus.className='status';loginStatus.textContent='Réinitialisation…';try{await request('/auth/reset-password',jsonBody({email:resetForm.elements.email.value.trim(),code:resetForm.elements.code.value.trim(),new_password:resetForm.elements.new_password.value}),false);loginForm.elements.email.value=resetForm.elements.email.value.trim();loginForm.elements.password.value='';resetForm.reset();resetForm.hidden=true;forgotForm.hidden=true;loginStatus.textContent='Mot de passe modifié. Tu peux maintenant te connecter.';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
+
   document.querySelector('#logout').addEventListener('click',async()=>{if(activeRecognition){activeRecognition.stop();activeRecognition=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();try{await request('/auth/logout',jsonBody({}));}catch{}clearSession();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
   async function showApp(){loginView.hidden=true;appView.hidden=false;try{const me=await request('/me');document.querySelector('#account-label').textContent=me.name||me.email||'Compte RAM IA';}catch(e){setStatus(e.message,true);}await navigate('chat');}
