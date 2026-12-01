@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS automation_runs(id TEXT PRIMARY KEY, automation_id TE
 CREATE TABLE IF NOT EXISTS auth_attempts(id TEXT PRIMARY KEY, subject_hash TEXT NOT NULL, action TEXT NOT NULL, succeeded INTEGER NOT NULL, attempted_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS oauth_accounts(provider TEXT NOT NULL, provider_subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY(provider,provider_subject), UNIQUE(provider,user_id));
 CREATE TABLE IF NOT EXISTS oauth_login_codes(code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, used_at INTEGER);
+CREATE TABLE IF NOT EXISTS oauth_accounts(provider TEXT NOT NULL, provider_subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY(provider,provider_subject), UNIQUE(provider,user_id));
+CREATE TABLE IF NOT EXISTS oauth_login_codes(code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, used_at INTEGER);
 CREATE TABLE IF NOT EXISTS newsletter_subscribers(email TEXT PRIMARY KEY COLLATE NOCASE, confirmation_hash TEXT, confirmation_expires_at INTEGER, unsubscribe_hash TEXT, subscribed_at TEXT, verified_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
