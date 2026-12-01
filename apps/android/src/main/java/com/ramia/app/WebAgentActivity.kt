@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.LocalContext
 import com.moussaram.jarvis.ui.theme.RamColors
 import com.moussaram.jarvis.ui.theme.RamTypography
 import com.ramia.phone.PublicUrlPolicy
@@ -44,13 +43,15 @@ private fun ControlledWebScreen(initialTarget: String, onBack: () -> Unit) {
     var status by remember { mutableStateOf("Navigation dans un navigateur intégré isolé. Les clics et saisies sont manuels.") }
     val visited = remember { mutableStateListOf<String>() }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(initialTarget, webView) {
         if (initialTarget.isNotBlank() && webView != null) {
             val parsed = runCatching { URI(initialTarget) }.getOrNull()
             val url = if (parsed != null && parsed.scheme == "https" && parsed.host != null) initialTarget
                 else "https://html.duckduckgo.com/html/?q=" + java.net.URLEncoder.encode(initialTarget, "UTF-8")
-            address = url
-            webView?.loadUrl(url)
+            val validated = PublicUrlPolicy.validateHttps(url)
+            if (validated == null) status = "Navigation bloquée : l’adresse n’est pas HTTPS publique."
+            else { address = validated; webView?.loadUrl(validated) }
         }
     }
     DisposableEffect(Unit) { onDispose {
