@@ -6,6 +6,7 @@ import java.awt.geom.Path2D;
 import java.awt.event.*;
 import java.net.URI;
 import java.io.File;
+import java.time.*;
 import java.util.*;
 import java.util.List;
 
@@ -104,7 +105,7 @@ public final class RamDesktopMain {
         switch(item){
             case "Historique" -> loadRowsPage(item,api::conversations);
             case "Tâches" -> loadRowsPage(item,api::tasks);
-            case "Automatisations" -> loadRowsPage(item,api::automations);
+            case "Automatisations" -> showAutomationsPage();
             case "Notifications" -> showNotificationsPage();
             case "Mémoires" -> showMemoriesPage();
             case "Vision" -> showVisionPage();
@@ -146,6 +147,38 @@ public final class RamDesktopMain {
                 page.add(new JScrollPane(transcriptView),BorderLayout.CENTER);JButton back=button("Retour à l’historique");back.addActionListener(e->navigate("Historique"));page.add(back,BorderLayout.SOUTH);
             }catch(Exception e){status.setText(error(e));}}
         }.execute();
+    }
+    private void showAutomationsPage(){
+        JPanel page=pagePanel("Automatisations");
+        JLabel intro=new JLabel("Rappels planifiés par le serveur · abonnement Ultra ou Agent · worker backend requis");intro.setForeground(MUTED);
+        JTextField name=new JTextField("Mon rappel"),messageText=new JTextField();
+        JComboBox<String> frequency=new JComboBox<>(new String[]{"ONCE","DELAY","DAILY","WEEKLY","MONTHLY"});
+        JTextField date=new JTextField(LocalDate.now().plusDays(1).toString()),time=new JTextField("09:00"),delay=new JTextField("30"),monthDay=new JTextField("1");
+        JComboBox<String> weekday=new JComboBox<>(new String[]{"Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"});
+        JPanel fields=new JPanel(new GridLayout(0,2,8,8));fields.setOpaque(false);
+        fields.add(labeled("Nom du rappel",name));fields.add(labeled("Texte à rappeler",messageText));fields.add(labeled("Fréquence",frequency));fields.add(labeled("Date (ONCE)",date));fields.add(labeled("Heure locale (HH:mm)",time));fields.add(labeled("Délai en minutes (DELAY)",delay));fields.add(labeled("Jour de la semaine (WEEKLY)",weekday));fields.add(labeled("Jour du mois (MONTHLY)",monthDay));
+        JButton create=button("Créer le rappel");JLabel feedback=new JLabel(" ");feedback.setForeground(MUTED);
+        JPanel form=new JPanel(new BorderLayout(8,8));form.setOpaque(false);form.add(intro,BorderLayout.NORTH);form.add(fields,BorderLayout.CENTER);JPanel formBottom=new JPanel(new BorderLayout());formBottom.setOpaque(false);formBottom.add(create,BorderLayout.WEST);formBottom.add(feedback,BorderLayout.CENTER);form.add(formBottom,BorderLayout.SOUTH);
+        JPanel list=new JPanel();list.setBackground(BG);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));JScrollPane scroll=new JScrollPane(list);
+        JPanel body=new JPanel(new BorderLayout(8,8));body.setOpaque(false);body.add(form,BorderLayout.NORTH);body.add(scroll,BorderLayout.CENTER);page.add(body,BorderLayout.CENTER);
+        Runnable[] reload=new Runnable[1];reload[0]=()->{list.removeAll();JLabel loading=new JLabel("Chargement des rappels…");loading.setForeground(MUTED);list.add(loading);list.revalidate();list.repaint();
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{api.automationAccess();return api.automations();}
+                protected void done(){try{Map<String,Object> data=get();list.removeAll();List<Object> rows=Json.arr(data.get("items"));if(rows.isEmpty()){JLabel empty=new JLabel("Aucun rappel programmé.");empty.setForeground(MUTED);list.add(empty);}
+                    for(Object value:rows){Map<String,Object> row=Json.obj(value);String id=Objects.toString(row.get("id"),"");String current=Objects.toString(row.get("status"),"");JPanel card=new JPanel(new BorderLayout(6,6));card.setBackground(PANEL);JLabel heading=new JLabel(Objects.toString(row.get("name"),"Rappel"));heading.setForeground(CYAN);JTextArea detail=new JTextArea("État : "+current+"\\nProchaine exécution : "+Objects.toString(row.get("next_run"),"—")+"\\nDernier résultat : "+Objects.toString(row.get("last_result"),"—"));detail.setEditable(false);detail.setLineWrap(true);detail.setBackground(PANEL);detail.setForeground(GREEN);JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);JButton toggle=button(current.equals("ACTIVE")?"Mettre en pause":"Réactiver"),remove=button("Supprimer");toggle.addActionListener(e->run(feedback,()->{api.setAutomationStatus(id,current.equals("ACTIVE")?"PAUSED":"ACTIVE");return "État du rappel mis à jour.";},()->reload[0].run()));remove.addActionListener(e->run(feedback,()->{api.deleteAutomation(id);return "Rappel supprimé.";},()->reload[0].run()));actions.add(toggle);actions.add(remove);card.add(heading,BorderLayout.NORTH);card.add(detail,BorderLayout.CENTER);card.add(actions,BorderLayout.SOUTH);card.setMaximumSize(new Dimension(Integer.MAX_VALUE,170));list.add(card);list.add(Box.createVerticalStrut(8));}
+                    list.revalidate();list.repaint();
+                }catch(Exception e){list.removeAll();JLabel failed=new JLabel(error(e));failed.setForeground(new Color(255,189,112));list.add(failed);list.revalidate();}}
+            }.execute();};
+        create.addActionListener(e->{try{
+            String f=Objects.toString(frequency.getSelectedItem(),"DAILY");Map<String,Object> trigger=DesktopApi.map("type","SCHEDULE","frequency",f,"time_zone",ZoneId.systemDefault().getId());
+            if(f.equals("ONCE")){long epoch=ZonedDateTime.of(LocalDate.parse(date.getText().trim()),LocalTime.parse(time.getText().trim()),ZoneId.systemDefault()).toInstant().toEpochMilli();if(epoch<=System.currentTimeMillis())throw new IllegalArgumentException("La date doit être dans le futur.");trigger.put("at_epoch_millis",epoch);}
+            else if(f.equals("DELAY")){int minutes=Integer.parseInt(delay.getText().trim());if(minutes<1||minutes>525600)throw new IllegalArgumentException("Le délai doit être compris entre 1 et 525600 minutes.");trigger.put("delay_minutes",minutes);}
+            else {LocalTime local=LocalTime.parse(time.getText().trim());trigger.put("hour",local.getHour());trigger.put("minute",local.getMinute());if(f.equals("WEEKLY"))trigger.put("day_of_week",weekday.getSelectedIndex()+1);if(f.equals("MONTHLY")){int day=Integer.parseInt(monthDay.getText().trim());if(day<1||day>31)throw new IllegalArgumentException("Le jour du mois doit être entre 1 et 31.");trigger.put("day_of_month",day);}}
+            String title=name.getText().trim(),bodyText=messageText.getText().trim();if(title.isEmpty()||bodyText.isEmpty()||bodyText.length()>500)throw new IllegalArgumentException("Le nom et le texte du rappel sont obligatoires (500 caractères maximum).");
+            Map<String,Object> action=DesktopApi.map("tool","notification.remind","arguments",DesktopApi.map("text",bodyText),"requires_confirmation",false);
+            Map<String,Object> payload=DesktopApi.map("name",title,"trigger",trigger,"conditions",List.of(),"actions",List.of(action),"requires_confirmation",false,"failure_policy","STOP");
+            create.setEnabled(false);new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.createAutomation(payload);}protected void done(){create.setEnabled(true);try{get();feedback.setText("Rappel créé et programmé.");reload[0].run();}catch(Exception ex){feedback.setText(error(ex));}}}.execute();
+        }catch(Exception ex){feedback.setText(error(ex));}});
+        reload[0].run();
     }
     private void showNotificationsPage(){
         JPanel page=pagePanel("Notifications");JPanel header=new JPanel(new FlowLayout(FlowLayout.LEFT));header.setOpaque(false);JButton refresh=button("Actualiser");header.add(refresh);
