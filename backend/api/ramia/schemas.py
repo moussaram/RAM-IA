@@ -26,6 +26,7 @@ class MemoryIn(BaseModel): content: str = Field(min_length=1,max_length=2000); c
 class MemoryUpdateIn(MemoryIn): pass
 class TaskIn(BaseModel): intent: str = Field(min_length=1,max_length=500); plan: dict; risk_level: str = Field(pattern="^(LOW|MEDIUM|HIGH)$")
 class ConfirmIn(BaseModel): confirmed: bool
+class URLCheckIn(BaseModel): url: str = Field(min_length=1, max_length=2048)
 class BrowserMissionIn(BaseModel): mission: str = Field(min_length=1, max_length=6000)
 class BrowserConfirmIn(BaseModel): approved: bool
 class ActionLogIn(BaseModel):
