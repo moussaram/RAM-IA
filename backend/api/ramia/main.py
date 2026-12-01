@@ -585,12 +585,15 @@ def update_automation(automation_id:str,x:AutomationCreateIn,u=Depends(user)):
 def set_automation_status(automation_id:str,x:AutomationStatusIn,u=Depends(user)):
     if x.status=='ACTIVE': require_automation_entitlement(u['id'])
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         row=db.execute("SELECT id FROM automations WHERE id=? AND user_id=?",(automation_id,u['id'])).fetchone()
         if not row: raise HTTPException(404,"Automatisation introuvable")
         if x.status=='ACTIVE':
             n=db.execute("SELECT COUNT(*) AS n FROM automations WHERE user_id=? AND status='ACTIVE'",(u['id'],)).fetchone()['n']
             if n>=20: raise HTTPException(429,"La limite de 20 automatisations actives est atteinte")
-        db.execute("UPDATE automations SET status=?,is_running=CASE WHEN ?='ACTIVE' THEN is_running ELSE 0 END WHERE id=?",(x.status,x.status,automation_id))
+        else:
+            db.execute("UPDATE automation_runs SET status='CANCELLED',ended_at=?,error='Automatisation mise en pause ou désactivée' WHERE automation_id=? AND status='RUNNING'",(now(),automation_id))
+        db.execute("UPDATE automations SET status=?,is_running=CASE WHEN ?='ACTIVE' THEN is_running ELSE 0 END WHERE id=? AND user_id=?",(x.status,x.status,automation_id,u['id']))
     return {"status":x.status}
 
 @app.delete('/automations/{automation_id}',status_code=204)
