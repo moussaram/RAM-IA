@@ -62,8 +62,10 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 
 ## Vérifications effectuées sans compilation de plateforme
 
-- Commit audité : `bf00ff8c4129deec0981da73fc06474c88d42f85`.
-- Tests backend : **40 réussis**, 1 avertissement de dépréciation Starlette/httpx. Aucun échec.
+- Commit audité : `556bce051c11b3c9d20ea5c1e8e2b00010349d5d`.
+- Tests backend : **43 réussis**, 1 avertissement Starlette sur l’usage de `httpx` avec TestClient. Aucun échec.
+- Web static check : **réussi** (`node --check website/assistant/assistant.js`).
+- Android, Windows, macOS et Linux : jobs de compilation **ignorés volontairement** tant que l’audit fonctionnel n’est pas terminé.
 - Vérification syntaxique JavaScript Web : **réussie** avec `node --check`.
 - Jobs Android, Windows, macOS et Linux : **ignorés volontairement** tant que `RAMIA_PLATFORM_BUILDS_ENABLED` n’est pas activé.
 - Les deux anciens bloqueurs de compilation (métadonnées Kotlin et syntaxe Java) ont reçu une correction source, mais ils ne sont pas encore déclarés résolus par compilation.
