@@ -121,7 +121,6 @@ def test_skill_learning_requires_explicit_user_intent(runtime_env):
     args={"name":"deploy-checklist","description":"Checklist de déploiement","content":"Vérifier les variables puis lancer les tests."}
     denied=agent_tools.execute("skills_save",args,uid,allow_skill_write=False)
     assert denied["ok"] is False
-    assert agent_tools.get_skill if False else True
     saved=agent_tools.execute("skills_save",args,uid,allow_skill_write=True)
     assert saved["ok"] is True
     assert saved["result"]["source"] == "agent"
