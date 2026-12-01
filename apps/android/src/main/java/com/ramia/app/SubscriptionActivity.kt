@@ -122,6 +122,7 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
                 } else {
                     paymentId=""
                     retryRequired=false
+                    needsSupport=false
                     checkoutUrl=""
                 }
                 val subscription=api.subscription()
