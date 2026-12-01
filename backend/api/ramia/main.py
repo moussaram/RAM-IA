@@ -150,6 +150,7 @@ async def oauth_callback(provider:str, request:Request):
     client=get_oauth_client(provider)
     try:
         oauth_request=request
+        apple_user=None
         if provider=="apple" and request.method=="POST":
             form=await request.form()
             if form.get("error"):
@@ -157,6 +158,11 @@ async def oauth_callback(provider:str, request:Request):
             params={key:form.get(key) for key in ("code","state") if form.get(key)}
             if not params.get("code") or not params.get("state"):
                 raise HTTPException(400,"Réponse Apple incomplète.")
+            if form.get("user"):
+                try:
+                    apple_user=json.loads(form.get("user"))
+                except (TypeError, ValueError):
+                    apple_user=None
             # Authlib's Starlette callback reads code/state from query_params;
             # Apple sends them as application/x-www-form-urlencoded in form_post.
             scope=dict(request.scope)
@@ -164,6 +170,8 @@ async def oauth_callback(provider:str, request:Request):
             scope["query_string"]=urlencode(params).encode()
             oauth_request=Request(scope,receive=request.receive)
         token=await client.authorize_access_token(oauth_request)
+        if apple_user:
+            token["apple_user"]=apple_user
         identity=await verified_identity(client,oauth_request,provider,token)
         user_id=get_or_create_oauth_user(identity)
     except HTTPException:
