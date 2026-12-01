@@ -126,3 +126,11 @@ class TerminalCommandIn(BaseModel):
     argv: list[str] = Field(min_length=1, max_length=8)
     files: list[WorkspaceFileIn] = Field(default_factory=list, max_length=8)
     timeout_seconds: int = Field(default=30, ge=1, le=45)
+
+
+
+class McpCallIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    arguments: dict = Field(default_factory=dict)
+    confirmed: bool
