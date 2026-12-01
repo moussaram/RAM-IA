@@ -1000,7 +1000,7 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
     name_parts = customer["name"].strip().split()
     first = name_parts[0] if name_parts else "RAM IA"
     last = " ".join(name_parts[1:])
-    return_url = f"{settings.public_base_url.rstrip('/')}/subscription/return?payment_id={payment_id}"
+    return_url = f"{settings.public_base_url.rstrip('/')}/assistant/?payment_id={payment_id}"
     provider_payload = {
         "amount": f"{amount / 100:.2f}" if currency == "USD" else f"{amount:.2f}",
         "currency": currency,
@@ -1087,7 +1087,7 @@ async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(u
         "description":"Abonnement RAM IA PRO · 30 jours",
         "customer":{"email":customer["email"],"first_name":name_parts[0] if name_parts else "RAM IA","last_name":" ".join(name_parts[1:]),"phone":x.phone},
         "network":x.network if x.method=="momo" else "card",
-        "return_url":f"{settings.public_base_url.rstrip('/')}/subscription/return?payment_id={payment_id}",
+        "return_url":f"{settings.public_base_url.rstrip('/')}/assistant/?payment_id={payment_id}",
         "fee_charge_mode":"DEDUCTED",
     }
     try:
