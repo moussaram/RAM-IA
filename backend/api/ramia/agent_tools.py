@@ -19,7 +19,7 @@ def definitions() -> list[dict]:
             "description": "Lister les fichiers et dossiers de l'espace de travail privé de l'utilisateur.",
             "strict": True,
             "parameters": {"type": "object", "properties": {
-                "path": {"type": "string", "maxLength": 500}
+                "path": {"type": "string"}
             }, "required": ["path"], "additionalProperties": False},
         },
         {
@@ -27,7 +27,7 @@ def definitions() -> list[dict]:
             "description": "Lire un fichier texte de l'espace de travail privé, sans sortir de cet espace.",
             "strict": True,
             "parameters": {"type": "object", "properties": {
-                "path": {"type": "string", "minLength": 1, "maxLength": 500}
+                "path": {"type": "string"}
             }, "required": ["path"], "additionalProperties": False},
         },
         {
@@ -35,7 +35,7 @@ def definitions() -> list[dict]:
             "description": "Rechercher les procédures Skills sauvegardées par cet utilisateur pour la tâche actuelle.",
             "strict": True,
             "parameters": {"type": "object", "properties": {
-                "query": {"type": "string", "minLength": 1, "maxLength": 2000}
+                "query": {"type": "string"}
             }, "required": ["query"], "additionalProperties": False},
         },
     ]
