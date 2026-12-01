@@ -15,7 +15,6 @@ def configured_connectors()->list[Connector]:
     values=[
         Connector("mcp_primary","mcp",os.getenv("RAMIA_MCP_PRIMARY_URL",""),bool(os.getenv("RAMIA_MCP_PRIMARY_URL") and os.getenv("RAMIA_MCP_PRIMARY_TOKEN"))),
         Connector("telegram","messaging",os.getenv("RAMIA_TELEGRAM_WEBHOOK_URL",""),bool(os.getenv("RAMIA_TELEGRAM_BOT_TOKEN") and os.getenv("RAMIA_TELEGRAM_WEBHOOK_SECRET"))),
-        Connector("discord","messaging",os.getenv("RAMIA_DISCORD_WEBHOOK_URL",""),bool(os.getenv("RAMIA_DISCORD_BOT_TOKEN") and os.getenv("RAMIA_DISCORD_WEBHOOK_SECRET"))),
     ]
     return values
 
