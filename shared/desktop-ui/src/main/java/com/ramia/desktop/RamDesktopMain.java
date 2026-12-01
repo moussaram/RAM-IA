@@ -135,7 +135,13 @@ public final class RamDesktopMain {
                 try{
                     while(activeMicrophone==line&&line.isOpen()){
                         int count=line.read(buffer,0,buffer.length);
-                        if(count>0){pcm.write(buffer,0,count);if(pcm.size()>=8*1024*1024-44)break;}
+                        if(count>0){
+                            double sum=0;int samples=count/2;
+                            for(int i=0;i+1<count;i+=2){int sample=(short)((buffer[i]&0xff)|(buffer[i+1]<<8));sum+=(double)sample*sample;}
+                            double rms=samples==0?0:Math.sqrt(sum/samples)/32768.0;
+                            if(jarvisVisual!=null)jarvisVisual.setEnergy(0.18+Math.min(1.0,rms*6.0)*0.82);
+                            pcm.write(buffer,0,count);if(pcm.size()>=8*1024*1024-44)break;
+                        }
                     }
                 }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;if(activeCaptureDiscard==discard)activeCaptureDiscard=null;}
                 if(discard.get()){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");});return;}
