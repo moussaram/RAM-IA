@@ -49,7 +49,7 @@ async def execute(x:ExecuteIn, request:Request, x_ramia_timestamp:str=Header(), 
     container=None
     try:
         container=client.containers.create(
-            IMAGE, command=["sh","-lc","mkdir -p /work && cd /work && python -I /work/main.py " + " ".join([])],
+            IMAGE, command=["python","-I","/work/main.py",*x.argv[1:]],
             name=name, detach=True, network_disabled=True, read_only=True, user="10001:10001",
             mem_limit="256m",nano_cpus=500_000_000,pids_limit=64,cap_drop=["ALL"],
             security_opt=["no-new-privileges:true"], tmpfs={"/tmp":"rw,noexec,nosuid,size=16m","/work":"rw,nosuid,size=32m"},
