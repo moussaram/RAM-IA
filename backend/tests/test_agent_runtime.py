@@ -89,7 +89,7 @@ def test_provider_executes_server_tools_across_multiple_responses(runtime_env, m
     runtime.write_workspace_file(uid,"facts.txt","Le projet RAM IA est un assistant Jarvis.")
     replies=[
         {"id":"response-1","output":[{"type":"function_call","name":"workspace_read",
-          "arguments":"{\\"path\\":\\"facts.txt\\"}","call_id":"call-1"}]},
+          "arguments":json.dumps({"path":"facts.txt"}),"call_id":"call-1"}]},
         {"id":"response-2","output":[{"type":"message","content":[
           {"type":"output_text","text":"J’ai lu le fichier du workspace."}]}]},
     ]
