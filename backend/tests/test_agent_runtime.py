@@ -9,6 +9,13 @@ def runtime_env(tmp_path, monkeypatch):
     from ramia import db
     monkeypatch.setattr(db, "settings", SimpleNamespace(database_path=str(tmp_path / "ram.sqlite3")))
     initialize()
+    with db.connect() as conn:
+        for user_id, name, email in (
+            ("11111111-1111-4111-8111-111111111111", "User A", "a@example.com"),
+            ("22222222-2222-4222-8222-222222222222", "User B", "b@example.com"),
+        ):
+            conn.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+                         (user_id, name, name.lower().replace(" ", "_"), email, "test-hash", "account_active", "2026-01-01T00:00:00+00:00"))
     return tmp_path
 
 def test_skill_crud_is_user_scoped(runtime_env):
@@ -65,8 +72,6 @@ def test_memory_fts_recalls_only_the_users_other_sessions(runtime_env):
     b="22222222-2222-4222-8222-222222222222"
     stamp=datetime.now(timezone.utc).isoformat()
     with connect() as db:
-        for user_id, name, email in ((a,"A","a@example.test"),(b,"B","b@example.test")):
-            db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",(user_id,name,name,email,"hash","account_active",stamp))
         db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",a,"Ancienne session",stamp,stamp))
         db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",b,"Session privée",stamp,stamp))
         db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("cccccccc-cccc-4ccc-8ccc-cccccccccccc",a,"Session actuelle",stamp,stamp))
