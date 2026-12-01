@@ -339,13 +339,16 @@ public final class RamDesktopMain {
         country.addActionListener(e->updateNetworks.run());method.addActionListener(e->updateMethod.run());updateMethod();
         java.util.function.Consumer<Map<String,Object>> renderPayment=result->{
             pendingId[0]=Objects.toString(result.get("id"),pendingId[0]);checkoutUrl[0]=Objects.toString(result.get("checkout_url"),"");
+            String storedMethod=Objects.toString(result.get("method"),"");if(!storedMethod.isBlank())method.setSelectedIndex("momo".equals(storedMethod)?0:1);
+            String storedCountry=Objects.toString(result.get("country_code"),"");if(!storedCountry.isBlank()){boolean found=false;for(int i=0;i<country.getItemCount();i++)if(country.getItemAt(i).startsWith(storedCountry+" — ")){country.setSelectedIndex(i);found=true;break;}if(!found)country.addItem(storedCountry+" — "+storedCountry);country.setSelectedItem(storedCountry+" — "+(found?country.getSelectedItem().toString().split(" — ",2)[1]:storedCountry));updateNetworks.run();}
+            String storedNetwork=Objects.toString(result.get("network"),"");if(!storedNetwork.isBlank()&&!"card".equals(storedNetwork)){boolean found=false;for(int i=0;i<network.getItemCount();i++)if(network.getItemAt(i).startsWith(storedNetwork+" — ")){network.setSelectedIndex(i);found=true;break;}if(!found)network.addItem(storedNetwork+" — "+storedNetwork);if(!found)network.setSelectedItem(storedNetwork+" — "+storedNetwork);}
             String state=Objects.toString(result.get("status"),"UNKNOWN");boolean retry=Boolean.TRUE.equals(result.get("retry_required"));
             paymentStatus.setText("Paiement "+(pendingId[0].isBlank()?"":pendingId[0])+" · "+state+(retry?" · relance disponible — saisis les mêmes informations":""));
             open.setEnabled(!checkoutUrl[0].isBlank());verify.setEnabled(!pendingId[0].isBlank());
             if("SUCCESS".equals(state)||"FAILED".equals(state)||"CANCELLED".equals(state)||"EXPIRED".equals(state)){
-                pendingId[0]="";checkoutUrl[0]="";open.setEnabled(false);verify.setEnabled(false);pay.setEnabled(true);pay.setText("Continuer vers le paiement");
+                pendingId[0]="";checkoutUrl[0]="";method.setEnabled(true);updateMethod.run();open.setEnabled(false);verify.setEnabled(false);pay.setEnabled(true);pay.setText("Continuer vers le paiement");
                 if("SUCCESS".equals(state)){paymentStatus.setText("Paiement confirmé. Abonnement PRO mis à jour.");refreshUsage();new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return DesktopApi.map("subscription",api.subscription(),"usage",api.usage());}protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();}
-            }else if("PENDING".equals(state)){pay.setEnabled(retry);pay.setText(retry?"Relancer la création":"Paiement en cours");}
+            }else if("PENDING".equals(state)){method.setEnabled(false);country.setEnabled(false);network.setEnabled(false);pay.setEnabled(retry);pay.setText(retry?"Relancer la création":"Paiement en cours");}
         };
         pay.addActionListener(e->{
             String phoneValue=phone.getText().trim();if(phoneValue.isBlank()){paymentStatus.setText("Saisis le numéro de téléphone utilisé pour le paiement.");return;}
