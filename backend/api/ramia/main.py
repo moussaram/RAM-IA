@@ -610,6 +610,100 @@ async def analyze_vision(x:VisionIn,u=Depends(pro)):
     if not image or len(image)>8*1024*1024: raise HTTPException(413,"Image vide ou supérieure à 8 Mo")
     try: return await vision_provider.analyze(image,x.question)
     except RuntimeError: raise HTTPException(503,"Fournisseur de vision non configuré ; image non conservée")
+@app.get('/agent/capabilities')
+def agent_capabilities(u=Depends(user)):
+    from .platform_capabilities import capability_manifest
+    return capability_manifest()
+
+@app.get('/connectors/status')
+def connectors_status(u=Depends(user)):
+    from .connector_registry import public_status
+    from .config import settings as runtime_settings
+    status=public_status()
+    status.append({"name":"mcp_primary","kind":"mcp","enabled":bool(runtime_settings.mcp_url and runtime_settings.mcp_token)})
+    status.append({"name":"sandbox","kind":"execution","enabled":bool(runtime_settings.sandbox_url and runtime_settings.sandbox_secret)})
+    return status
+
+@app.get('/connectors/mcp/tools')
+async def mcp_tools(u=Depends(pro)):
+    try:
+        from .mcp_gateway import list_tools
+        from .config import settings as runtime_settings
+        tools=await asyncio.to_thread(list_tools)
+        allowed=set(runtime_settings.mcp_allowed_tools)
+        return {"tools":[{**tool,"allowed":tool["name"] in allowed} for tool in tools]}
+    except Exception as error:
+        raise HTTPException(503,str(error))
+
+@app.post('/connectors/mcp/call')
+async def mcp_call(x:McpCallIn,u=Depends(pro)):
+    if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant l’appel d’un outil MCP.")
+    try:
+        from .mcp_gateway import call_tool
+        result=await asyncio.to_thread(call_tool,x.name,x.arguments)
+        return {"status":"completed","result":result}
+    except PermissionError as error: raise HTTPException(403,str(error))
+    except ValueError as error: raise HTTPException(422,str(error))
+    except Exception as error: raise HTTPException(502,str(error))
+
+@app.post('/messaging/telegram/pair')
+def telegram_pair(u=Depends(user)):
+    if not settings.telegram_bot_token or not settings.telegram_webhook_secret:
+        raise HTTPException(503,"La passerelle Telegram n’est pas configurée sur le serveur.")
+    code=new_code(); expires=int(time.time())+600
+    with connect() as db:
+        db.execute("DELETE FROM telegram_pairings WHERE expires_at<?",(int(time.time()),))
+        db.execute("INSERT INTO telegram_pairings(code_hash,user_id,expires_at) VALUES(?,?,?)",(hash_code(code),u['id'],expires))
+    return {"code":code,"expires_in":600,"instruction":"Envoie /pair suivi de ce code à ton bot Telegram RAM IA."}
+
+def _telegram_send(chat_id:str,text:str):
+    import urllib.request
+    payload=json.dumps({"chat_id":chat_id,"text":text[:4000]}).encode()
+    request=urllib.request.Request("https://api.telegram.org/bot"+settings.telegram_bot_token+"/sendMessage",data=payload,
+        headers={"Content-Type":"application/json"},method="POST")
+    with urllib.request.urlopen(request,timeout=15) as response: return json.loads(response.read(64_000))
+
+@app.post('/webhooks/telegram')
+async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|None=Header(default=None)):
+    if not settings.telegram_bot_token or not settings.telegram_webhook_secret:
+        raise HTTPException(503,"Passerelle Telegram non configurée.")
+    if not x_telegram_bot_api_secret_token or not secrets.compare_digest(x_telegram_bot_api_secret_token,settings.telegram_webhook_secret):
+        raise HTTPException(401,"Signature webhook invalide.")
+    try: update=await request.json()
+    except Exception: raise HTTPException(400,"Événement Telegram invalide.")
+    message=update.get("message") or update.get("edited_message") or {}
+    chat=message.get("chat") or {}; chat_id=str(chat.get("id",""))
+    text_in=message.get("text","")
+    if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
+    if text_in.startswith("/pair "):
+        code=text_in.split(maxsplit=1)[1].strip()
+        with connect() as db:
+            pairing=db.execute("SELECT user_id FROM telegram_pairings WHERE code_hash=? AND expires_at>=?",(hash_code(code),int(time.time()))).fetchone()
+            if not pairing:
+                owner=None
+            else:
+                owner=pairing["user_id"]
+                db.execute("INSERT INTO telegram_links(user_id,chat_id,linked_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,linked_at=excluded.linked_at",(owner,chat_id,now()))
+                db.execute("DELETE FROM telegram_pairings WHERE code_hash=?",(hash_code(code),))
+        await asyncio.to_thread(_telegram_send,chat_id,"Connexion réussie. Tu peux maintenant parler à RAM IA ici.")
+        return {"ok":True,"paired":bool(owner)}
+    with connect() as db:
+        linked=db.execute("SELECT user_id FROM telegram_links WHERE chat_id=?",(chat_id,)).fetchone()
+    if not linked:
+        await asyncio.to_thread(_telegram_send,chat_id,"Pour connecter ton compte, ouvre RAM IA et demande un code de liaison Telegram.")
+        return {"ok":True,"paired":False}
+    owner=linked["user_id"]
+    try:
+        context=retrieve_context(owner,text_in)
+        response=await ai.agent_turn([{"role":"user","content":text_in[:6000]}],memory_context=context,user_id=owner)
+        answer=response.get("content","") or "Je n’ai pas obtenu de réponse."
+        if response.get("actions"):
+            answer+="\\n\\nJ’ai préparé une action. Pour la vérifier et la confirmer, ouvre l’application RAM IA."
+        await asyncio.to_thread(_telegram_send,chat_id,answer)
+    except Exception:
+        await asyncio.to_thread(_telegram_send,chat_id,"Je rencontre un problème technique. Réessaie depuis l’application RAM IA.")
+    return {"ok":True}
+
 @app.post('/agent/sandbox/execute')
 async def execute_sandbox(x:SandboxExecuteIn,u=Depends(pro)):
     if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant toute exécution.")
