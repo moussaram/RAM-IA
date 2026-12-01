@@ -122,7 +122,7 @@ public final class RamDesktopMain {
     private void cancelMicrophone(){
         java.util.concurrent.atomic.AtomicBoolean discard=activeCaptureDiscard;
         if(discard!=null)discard.set(true);
-        stopMicrophone();
+        stopMicrophone();if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);
     }
     private void toggleVoiceCapture(JButton control){
         if(voiceTranscribing)return;
@@ -146,14 +146,14 @@ public final class RamDesktopMain {
                         }
                     }
                 }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;if(activeCaptureDiscard==discard)activeCaptureDiscard=null;}
-                if(discard.get()){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");});return;}
+                if(discard.get()){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);});return;}
                 byte[] raw=pcm.toByteArray();
-                if(raw.length<16000){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
+                if(raw.length<16000){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Capture trop courte. Réessaie.");if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);});return;}
                 voiceTranscribing=true;byte[] wav=toWav(raw,(int)format.getSampleRate(),1,16);
-                new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(generation!=voiceSessionGeneration)return;try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
+                new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);if(generation!=voiceSessionGeneration)return;try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
             },"ramia-microphone-capture");
             capture.setDaemon(true);capture.start();
-        }catch(Exception e){activeMicrophone=null;voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Microphone indisponible : "+error(e));}
+        }catch(Exception e){activeMicrophone=null;voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(jarvisVisual!=null)jarvisVisual.setEnergy(.22);status.setText("Microphone indisponible : "+error(e));}
     }
     private record MicCapture(TargetDataLine line,AudioFormat format){}
     private static MicCapture openMicrophone()throws Exception{
