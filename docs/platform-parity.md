@@ -11,6 +11,7 @@ Mise à jour : 1er décembre 2026. Les statuts décrivent le code présent sur l
 |---|---:|---:|---:|---:|---:|
 | Interface Jarvis / assistant texte | [~] | [~] client partagé | [~] client partagé | [~] client partagé | [~] |
 | Historique, tâches et mémoires | [~] | [~] | [~] | [~] | [~] |
+| Inscription, vérification et récupération du mot de passe | [~] | [~] | [~] | [~] | [~] |
 | Vision avec consentement | [~] | [~] | [~] | [~] | [~] |
 | Web Agent et confirmations | [~] | [~] | [~] | [~] | [~] |
 | Actions locales autorisées | [~] Android intents/accessibilité ponctuelle | [~] Windows allowlist | [~] Launch Services | [~] xdg-open, GNOME/KDE, notify-send | [!] navigateur limité |
