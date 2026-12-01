@@ -15,7 +15,7 @@ Client desktop RAM IA Java 17/Swing utilisant le même moteur d’interface et l
 
 ## Limites connues
 
-La capture micro et la lecture vocale ne sont pas encore intégrées au client desktop. Les actions système restent allowlistées : RAM IA n’exécute pas de commandes shell arbitraires et ne prétend pas vérifier une action après avoir remis la main au système. Les parcours Linux doivent encore être vérifiés sur des distributions réelles et sous X11/Wayland.
+La dictée vocale utilise Java Sound et l’API de transcription après confirmation explicite ; la lecture vocale locale nécessite espeak-ng, espeak ou speech-dispatcher. Les actions système restent allowlistées : RAM IA n’exécute pas de commandes shell arbitraires et ne prétend pas vérifier une action après avoir remis la main au système. Les parcours Linux doivent encore être vérifiés sur des distributions réelles et sous X11/Wayland.
 
 ## Prérequis et lancement
 
