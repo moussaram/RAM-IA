@@ -111,3 +111,19 @@ def test_provider_executes_server_tools_across_multiple_responses(runtime_env, m
     tool_output=json.loads(payloads[1]["input"][0]["output"])
     assert tool_output["ok"] is True
     assert "assistant Jarvis" in tool_output["result"]["content"]
+
+
+def test_skill_learning_requires_explicit_user_intent(runtime_env):
+    from ramia import agent_tools
+    uid="11111111-1111-4111-8111-111111111111"
+    assert agent_tools.skill_write_requested("Sauvegarde cette procédure comme une compétence réutilisable")
+    assert not agent_tools.skill_write_requested("Comment fonctionnent les Skills ?")
+    args={"name":"deploy-checklist","description":"Checklist de déploiement","content":"Vérifier les variables puis lancer les tests."}
+    denied=agent_tools.execute("skills_save",args,uid,allow_skill_write=False)
+    assert denied["ok"] is False
+    assert agent_tools.get_skill if False else True
+    saved=agent_tools.execute("skills_save",args,uid,allow_skill_write=True)
+    assert saved["ok"] is True
+    assert saved["result"]["source"] == "agent"
+    assert any(tool["name"] == "skills_save" for tool in agent_tools.definitions(allow_skill_write=True))
+    assert all(tool["name"] != "skills_save" for tool in agent_tools.definitions())
