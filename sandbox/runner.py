@@ -6,7 +6,7 @@ run on a disposable, isolated worker host with no production secrets.
 """
 from __future__ import annotations
 import hashlib, hmac, json, os, re, time, uuid
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 import docker
 from docker.errors import DockerException, ContainerError, ImageNotFound
@@ -31,12 +31,12 @@ class ExecuteIn(BaseModel):
 def health(): return {"status":"ok"}
 
 @app.post("/v1/execute")
-def execute(x:ExecuteIn, x_ramia_timestamp:str=Header(), x_ramia_signature:str=Header()):
+async def execute(x:ExecuteIn, request:Request, x_ramia_timestamp:str=Header(), x_ramia_signature:str=Header()):
     if len(SECRET)<32: raise HTTPException(503,"Sandbox authentication is not configured")
     try: stamp=int(x_ramia_timestamp)
     except ValueError: raise HTTPException(401,"Invalid timestamp")
     if abs(int(time.time())-stamp)>60: raise HTTPException(401,"Expired request")
-    raw=x.model_dump_json().encode()
+    raw=await request.body()
     expected=hmac.new(SECRET.encode(),x_ramia_timestamp.encode()+b"." + raw,hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected,x_ramia_signature): raise HTTPException(401,"Invalid signature")
     if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}",x.argv[0]) or any(not isinstance(a,str) or len(a)>500 or "\x00" in a for a in x.argv):
@@ -46,9 +46,10 @@ def execute(x:ExecuteIn, x_ramia_timestamp:str=Header(), x_ramia_signature:str=H
         if file.path.startswith("/") or ".." in file.path.split("/") or not re.fullmatch(r"[A-Za-z0-9_./-]{1,120}",file.path):
             raise HTTPException(422,"Unsafe workspace path")
     name="ramia-job-"+uuid.uuid4().hex[:16]
+    container=None
     try:
         container=client.containers.create(
-            IMAGE, command=["sh","-lc","mkdir -p /work && cd /work && python -I /work/main.py"],
+            IMAGE, command=["sh","-lc","mkdir -p /work && cd /work && python -I /work/main.py " + " ".join([])],
             name=name, detach=True, network_disabled=True, read_only=True, user="10001:10001",
             mem_limit="256m",nano_cpus=500_000_000,pids_limit=64,cap_drop=["ALL"],
             security_opt=["no-new-privileges:true"], tmpfs={"/tmp":"rw,noexec,nosuid,size=16m","/work":"rw,nosuid,size=32m"},
