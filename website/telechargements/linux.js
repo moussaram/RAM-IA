@@ -8,8 +8,8 @@
   const version = document.getElementById("linux-release-version");
   const date = document.getElementById("linux-release-date");
   const status = document.getElementById("linux-release-status");
-  const disable = link => { link.href = "#"; link.classList.add("disabled"); link.setAttribute("aria-disabled", "true"); };
-  const enable = (link, url) => { link.href = url; link.classList.remove("disabled"); link.removeAttribute("aria-disabled"); };
+  const disable = link => { link.href = "#"; link.classList.add("disabled"); link.setAttribute("aria-disabled", "true"); link.tabIndex = -1; };
+  const enable = (link, url) => { link.href = url; link.classList.remove("disabled"); link.removeAttribute("aria-disabled"); link.removeAttribute("tabindex"); };
   Object.values(targets).forEach(item => { const link = document.getElementById(item.id); if (link) disable(link); });
   fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
     .then(response => { if (!response.ok) throw new Error("Aucune release"); return response.json(); })
