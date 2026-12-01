@@ -55,3 +55,27 @@ def test_central_tool_registry_is_strict_and_account_scoped(runtime_env):
     unknown=agent_tools.execute("run_shell",{"command":"id"},a)
     assert unknown["ok"] is False
     assert all(tool["strict"] is True for tool in agent_tools.definitions())
+
+
+def test_memory_fts_recalls_only_the_users_other_sessions(runtime_env):
+    from ramia.db import connect
+    from ramia.memory import retrieve_context
+    from datetime import datetime, timezone
+    a="11111111-1111-4111-8111-111111111111"
+    b="22222222-2222-4222-8222-222222222222"
+    stamp=datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        for user_id, name, email in ((a,"A","a@example.test"),(b,"B","b@example.test")):
+            db.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",(user_id,name,name,email,"hash","account_active",stamp))
+        db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",a,"Ancienne session",stamp,stamp))
+        db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",b,"Session privée",stamp,stamp))
+        db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)",("cccccccc-cccc-4ccc-8ccc-cccccccccccc",a,"Session actuelle",stamp,stamp))
+        db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",("m1","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","user","Parle-moi du navire Mary Celeste",stamp))
+        db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",("m2","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","assistant","Le navire a été retrouvé sans équipage.",stamp))
+        db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",("m3","bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","user","Mary Celeste et le secret privé",stamp))
+        db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",("m4","bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","assistant","Donnée d'un autre compte.",stamp))
+        db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",("m5","cccccccc-cccc-4ccc-8ccc-cccccccccccc","user","Mary Celeste question actuelle",stamp))
+    context=retrieve_context(a,"Mary Celeste équipage","cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+    assert "retrouvé sans équipage" in context
+    assert "Donnée d'un autre compte" not in context
+    assert "question actuelle" not in context
