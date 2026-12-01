@@ -689,6 +689,7 @@ async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|N
     message=update.get("message") or update.get("edited_message") or {}
     chat=message.get("chat") or {}; chat_id=str(chat.get("id",""))
     text_in=message.get("text","")
+    if chat.get("type") != "private": return {"ok":True,"ignored":"private_chats_only"}
     if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
     if text_in.startswith("/pair "):
         code=text_in.split(maxsplit=1)[1].strip().split("@",1)[0]
