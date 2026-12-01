@@ -59,6 +59,9 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
     var loading by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var draft by remember { mutableStateOf("") }
+    var automationName by remember { mutableStateOf("Mon rappel") }
+    var automationText by remember { mutableStateOf("") }
+    var automationTime by remember { mutableStateOf("09:00") }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showVisionConsent by remember { mutableStateOf(false) }
     val imagePicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -86,7 +89,7 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
         section=target; loading=true; status="Chargement depuis le backend…"
         scope.launch {
             try {
-                val response=when(target) { "Mémoires"->api.memories(); "Tâches"->api.tasks(); "Conversations"->api.conversations(); "Notifications"->api.notifications(); else->JSONObject() }
+                val response=when(target) { "Mémoires"->api.memories(); "Tâches"->api.tasks(); "Conversations"->api.conversations(); "Notifications"->api.notifications(); "Automatisations"->{ api.automationAccess(); api.automations() }; else->JSONObject() }
                 val array=response.optJSONArray("items") ?: JSONArray()
                 rows=(0 until array.length()).map { array.getJSONObject(it) }
                 status=if(rows.isEmpty()) "Aucun élément enregistré." else "${rows.size} élément(s)."
@@ -96,7 +99,7 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
     }
     LaunchedEffect(initialSection) {
         when (initialSection) {
-            "Conversations", "Tâches", "Mémoires", "Notifications" -> load(initialSection)
+            "Conversations", "Tâches", "Mémoires", "Notifications", "Automatisations" -> load(initialSection)
             "Profil" -> {
                 loading = true
                 status = try { val p=api.profile(); "${p.optString("name")} · @${p.optString("username")} · ${p.optString("email")}" }
@@ -121,11 +124,11 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
             }
             if(section=="menu") {
                 Text("Compte, mémoire et historique", color=RamColors.TerminalGreen.copy(alpha = 0.78f), modifier=Modifier.padding(vertical=12.dp))
-                listOf("Profil","Conversations","Tâches","Mémoires","Notifications","Vision","Paramètres","Abonnement Pro").forEach { label ->
+                listOf("Profil","Conversations","Tâches","Automatisations","Mémoires","Notifications","Vision","Paramètres","Abonnement Pro").forEach { label ->
                     Card(Modifier.fillMaxWidth().padding(vertical=5.dp).clickable {
                         when(label) {
                             "Profil" -> { section=label; loading=true; scope.launch { status=try { val p=api.profile(); "${p.optString("name")} · @${p.optString("username")} · ${p.optString("email")}" } catch(e:Exception) { if(e is ApiException) e.message ?: "Erreur" else "Connectez-vous au backend." }; loading=false } }
-                            "Conversations","Tâches","Mémoires","Notifications" -> load(label)
+                            "Conversations","Tâches","Mémoires","Notifications","Automatisations" -> load(label)
                             "Abonnement Pro" -> context.startActivity(Intent(context,SubscriptionActivity::class.java))
                             else -> section=label
                         }
@@ -134,6 +137,24 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                     }
                 }
             } else when(section) {
+                "Automatisations" -> {
+                    Text("Rappels planifiés par le serveur. Cette fonction nécessite Ultra ou Agent et un worker backend actif.",color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=8.dp))
+                    OutlinedTextField(automationName,{automationName=it},modifier=Modifier.fillMaxWidth(),label={Text("Nom du rappel")},singleLine=true)
+                    OutlinedTextField(automationText,{automationText=it},modifier=Modifier.fillMaxWidth(),label={Text("Texte à rappeler")},singleLine=false)
+                    OutlinedTextField(automationTime,{automationTime=it},modifier=Modifier.fillMaxWidth(),label={Text("Heure locale (HH:mm)")},singleLine=true)
+                    Button(enabled=!loading && automationName.isNotBlank() && automationText.isNotBlank(),onClick={
+                        loading=true
+                        scope.launch {
+                            try {
+                                val time=java.time.LocalTime.parse(automationTime.trim())
+                                val trigger=JSONObject().put("type","SCHEDULE").put("frequency","DAILY").put("hour",time.hour).put("minute",time.minute).put("time_zone",java.time.ZoneId.systemDefault().id)
+                                val action=JSONObject().put("tool","notification.remind").put("arguments",JSONObject().put("text",automationText.trim())).put("requires_confirmation",false)
+                                val payload=JSONObject().put("name",automationName.trim()).put("trigger",trigger).put("conditions",JSONArray()).put("actions",JSONArray().put(action)).put("requires_confirmation",false).put("failure_policy","STOP")
+                                api.createAutomation(payload);status="Rappel quotidien créé.";load("Automatisations")
+                            } catch(e:Exception) { status=if(e is ApiException) e.message ?: "Erreur API" else e.message ?: "Heure invalide (HH:mm).";loading=false }
+                        }
+                    }) { Text(if(loading) "Création…" else "Créer un rappel quotidien") }
+                }
                 "Mémoires" -> {
                     Text("Ajoutez uniquement les informations que vous choisissez de conserver. L’ajout et la modification demandent Pro.", color=RamColors.TerminalGreen.copy(alpha = 0.78f), style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(vertical=8.dp))
                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -168,11 +189,15 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                     Text(status, color=RamColors.TerminalGreen.copy(alpha = 0.78f), modifier=Modifier.padding(vertical=8.dp))
                     LazyColumn(Modifier.weight(1f)) {
                         items(rows, key={it.optString("id")}) { row ->
-                            val title=when(section) { "Conversations"->row.optString("title"); "Tâches"->row.optString("intent"); "Notifications"->row.optString("title"); else->row.optString("content") }
+                            val title=when(section) { "Conversations"->row.optString("title"); "Tâches"->row.optString("intent"); "Notifications"->row.optString("title"); "Automatisations"->row.optString("name"); else->row.optString("content") }
                             Column(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF101925),RoundedCornerShape(12.dp)).padding(14.dp)) {
                                 Text(title,color=RamColors.TerminalGreen)
-                                val subtitle=when(section) { "Tâches"->"${row.optString("status")} · risque ${row.optString("risk_level")}"; "Conversations"->row.optString("updated_at"); "Notifications"->row.optString("created_at"); else->row.optString("category") }
+                                val subtitle=when(section) { "Tâches"->"${row.optString("status")} · risque ${row.optString("risk_level")}"; "Conversations"->row.optString("updated_at"); "Notifications"->row.optString("created_at"); "Automatisations"->"${row.optString("status")} · prochaine exécution : ${row.optString("next_run")}"; else->row.optString("category") }
                                 Text(subtitle,color=RamColors.TerminalGreen.copy(alpha = 0.78f),style=MaterialTheme.typography.labelSmall)
+                                if(section=="Automatisations") Row {
+                                    TextButton(onClick={scope.launch { try { api.setAutomationStatus(row.optString("id"),if(row.optString("status")=="ACTIVE") "PAUSED" else "ACTIVE"); load("Automatisations") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text(if(row.optString("status")=="ACTIVE") "Pause" else "Reprendre") }
+                                    TextButton(onClick={scope.launch { try { api.deleteAutomation(row.optString("id")); load("Automatisations") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text("Supprimer") }
+                                }
                                 if(section=="Notifications") {
                                     Text(row.optString("body"),color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.bodySmall)
                                     TextButton(onClick={scope.launch { try { api.acknowledgeNotification(row.optString("id")); load("Notifications") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text("Marquer comme lue") }
