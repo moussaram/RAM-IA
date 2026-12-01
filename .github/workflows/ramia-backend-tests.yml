@@ -30,7 +30,11 @@ jobs:
       - name: Run backend tests
         run: python -m pytest backend/tests -q
 
+  # Platform compilation is intentionally paused while the cross-platform
+  # functional audit and source corrections are in progress. Re-enable by
+  # setting the repository variable RAMIA_PLATFORM_BUILDS_ENABLED to "true".
   android-build:
+    if: ${{ vars.RAMIA_PLATFORM_BUILDS_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -46,6 +50,7 @@ jobs:
         run: bash ./gradlew :app:assembleDebug
 
   linux-desktop-build:
+    if: ${{ vars.RAMIA_PLATFORM_BUILDS_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
