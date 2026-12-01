@@ -384,6 +384,12 @@ def append_browser_answer(user_id:str, content:str):
             db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",(uid(),conversation['id'],'assistant',content[:12000],stamp))
             db.execute("UPDATE conversations SET updated_at=? WHERE id=?",(stamp,conversation['id']))
 
+@app.post('/agent/url/validate')
+async def validate_agent_url(x: URLCheckIn, u=Depends(user)):
+    if not await browser_agent._public_https(x.url):
+        raise HTTPException(422,"Seules les URL HTTPS publiques sont autorisées.")
+    return {"valid":True}
+
 @app.post('/agent/browser/mission')
 async def browser_mission(x:BrowserMissionIn,u=Depends(pro)):
     """Run a multi-step visual browser mission in the caller's isolated Playwright session."""
