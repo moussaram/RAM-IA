@@ -29,13 +29,14 @@ public final class RamDesktopMain {
     private String conversationId="";
     private volatile boolean busy;
     private volatile TargetDataLine activeMicrophone;
+    private volatile java.util.concurrent.atomic.AtomicBoolean activeCaptureDiscard;
     private volatile boolean voiceOutputEnabled;
     private javax.swing.Timer notificationTimer;
 
     private RamDesktopMain(){String base=System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid");api=new DesktopApi(base);build();}
     public static void main(String[] args){SwingUtilities.invokeLater(()->new RamDesktopMain().showLogin());}
     private void build(){
-        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);frame.setMinimumSize(new Dimension(900,620));frame.setSize(1120,760);frame.setLocationRelativeTo(null);
+        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);frame.addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){cancelMicrophone();if(notificationTimer!=null)notificationTimer.stop();}});frame.setMinimumSize(new Dimension(900,620));frame.setSize(1120,760);frame.setLocationRelativeTo(null);
         JPanel root=appRoot;root.setBackground(BG);root.setBorder(BorderFactory.createEmptyBorder(18,20,18,20));
         JPanel header=new JPanel(new BorderLayout());header.setOpaque(false);identity.setForeground(CYAN);identity.setFont(new Font(Font.MONOSPACED,Font.BOLD,15));header.add(identity,BorderLayout.WEST);usage.setForeground(GREEN);header.add(usage,BorderLayout.EAST);root.add(header,BorderLayout.NORTH);
         JPanel nav=new JPanel();nav.setOpaque(false);nav.setLayout(new BoxLayout(nav,BoxLayout.Y_AXIS));nav.setBorder(BorderFactory.createEmptyBorder(24,0,0,14));
@@ -43,7 +44,7 @@ public final class RamDesktopMain {
         root.add(nav,BorderLayout.WEST);content.setBackground(BG);content.setBorder(BorderFactory.createEmptyBorder(24,10,0,0));root.add(content,BorderLayout.CENTER);frame.setContentPane(root);showAssistant();
     }
     private JButton button(String text){JButton b=new JButton(text);b.setForeground(GREEN);b.setBackground(PANEL);b.setFocusPainted(false);b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(34,57,70)),BorderFactory.createEmptyBorder(10,14,10,14)));return b;}
-    private void showLogin(){stopMicrophone();conversationId="";transcript.setText("");voiceOutputEnabled=false;if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
+    private void showLogin(){cancelMicrophone();conversationId="";transcript.setText("");voiceOutputEnabled=false;if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
         JLabel title=new JLabel("RAM IA",SwingConstants.CENTER);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,30));p.add(title,c);c.gridy++;
         JLabel intro=new JLabel("Connecte-toi pour retrouver ton assistant.",SwingConstants.CENTER);intro.setForeground(GREEN);p.add(intro,c);c.gridy++;
         JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
@@ -111,14 +112,19 @@ public final class RamDesktopMain {
         TargetDataLine line=activeMicrophone;
         if(line!=null){activeMicrophone=null;try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}}
     }
+    private void cancelMicrophone(){
+        java.util.concurrent.atomic.AtomicBoolean discard=activeCaptureDiscard;
+        if(discard!=null)discard.set(true);
+        stopMicrophone();
+    }
     private void toggleVoiceCapture(JButton control){
         if(activeMicrophone!=null){stopMicrophone();control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
         if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
         if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
         try{
-            AudioFormat format=new AudioFormat(16000f,16,1,true,false);
+            AudioFormat format=new AudioFormat(44100f,16,1,true,false);
             TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));
-            line.open(format);line.start();activeMicrophone=line;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
+            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
             Thread capture=new Thread(()->{
                 ByteArrayOutputStream pcm=new ByteArrayOutputStream();byte[] buffer=new byte[4096];
                 try{
@@ -126,10 +132,11 @@ public final class RamDesktopMain {
                         int count=line.read(buffer,0,buffer.length);
                         if(count>0){pcm.write(buffer,0,count);if(pcm.size()>=8*1024*1024-44)break;}
                     }
-                }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;}
+                }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;if(activeCaptureDiscard==discard)activeCaptureDiscard=null;}
+                if(discard.get()){SwingUtilities.invokeLater(()->control.setText("Parler"));return;}
                 byte[] raw=pcm.toByteArray();
-                if(raw.length<8000){SwingUtilities.invokeLater(()->{control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
-                byte[] wav=toWav(raw,16000,1,16);
+                if(raw.length<16000){SwingUtilities.invokeLater(()->{control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
+                byte[] wav=toWav(raw,44100,1,16);
                 new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){control.setText("Parler");try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
             },"ramia-microphone-capture");
             capture.setDaemon(true);capture.start();
@@ -158,7 +165,7 @@ public final class RamDesktopMain {
         return result;
     }
     private void navigate(String item){
-        stopMicrophone();
+        cancelMicrophone();
         if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}
         if("Assistant".equals(item)){showAssistant();return;}
         switch(item){
