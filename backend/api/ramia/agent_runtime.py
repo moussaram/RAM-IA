@@ -93,3 +93,19 @@ def run_readonly_command(user_id: str, argv: list[str]) -> dict:
         raise ValueError("Seules les commandes git status, diff, log et show sont autorisées")
     result=subprocess.run(argv,cwd=_workspace(user_id),capture_output=True,text=True,timeout=10,check=False,env={"PATH":os.getenv("PATH","/usr/bin:/bin"),"LANG":"C.UTF-8"})
     return {"exit_code":result.returncode,"stdout":result.stdout[:20_000],"stderr":result.stderr[:5_000]}
+
+def retrieve_skills_context(user_id: str, query: str, max_chars: int=9000) -> str:
+    """Load matching saved procedural skills, scoped to the authenticated account."""
+    terms={t.lower() for t in re.findall(r"[a-z0-9-]{3,}",query)}
+    ranked=[]
+    for skill in list_skills(user_id):
+        haystack=(skill["name"]+" "+skill["description"]+" "+skill["content"]).lower()
+        score=sum(1 for term in terms if term in haystack)
+        if score: ranked.append((score,skill))
+    ranked.sort(key=lambda item:(-item[0],item[1]["name"]))
+    blocks=[]; used=0
+    for _,skill in ranked[:5]:
+        block="<skill name=\""+skill["name"]+"\" description=\""+skill["description"]+"\">\n"+skill["content"]+"\n</skill>"
+        if used+len(block)>max_chars: continue
+        blocks.append(block); used+=len(block)
+    return "\n".join(blocks)
