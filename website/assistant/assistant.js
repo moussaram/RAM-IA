@@ -94,7 +94,7 @@
           const transcript=String(result.text||'').trim();
           if(!transcript)throw Error('Aucune parole claire détectée. Réessaie.');
           input.value=transcript;input.focus();setStatus('Transcription prête. Relis-la puis appuie sur Envoyer.');
-        }catch(error){setStatus(error.message||'La transcription a échoué.',true);}
+        }catch(error){if(!cancelled&&activePage==='chat')setStatus(error.message||'La transcription a échoué.',true);}
         finally{visual.classList.remove('thinking');stream.getTracks().forEach(track=>track.stop());if(activeRecorder===current)activeRecorder=null;if(activeRecorderCancel)activeRecorderCancel=null;recorder=null;voiceButton.textContent='Parler';}
       };
       try{current.start();timer=setTimeout(()=>{if(current.state==='recording'){setStatus('Durée maximale atteinte. Transcription en cours.');current.stop();}},60000);}
