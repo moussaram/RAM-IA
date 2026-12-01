@@ -26,9 +26,15 @@ auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvid
 def uid(): return str(uuid.uuid4())
 def now(): return datetime.now(timezone.utc).isoformat()
 @app.on_event("startup")
-def startup(): initialize()
+def startup():
+    initialize()
+    from .automation_worker import start as start_automation_worker
+    start_automation_worker()
 @app.on_event("shutdown")
-async def shutdown(): await browser_agent.close()
+async def shutdown():
+    from .automation_worker import stop as stop_automation_worker
+    stop_automation_worker()
+    await browser_agent.close()
 @app.get('/health')
 def health(): return {"status":"ok","ai":"openai" if settings.openai_api_key else "unconfigured","payments":"saspay" if settings.saspay_api_key and settings.saspay_webhook_secret else "unconfigured"}
 def user(c:HTTPAuthorizationCredentials|None=Depends(auth)):
@@ -439,6 +445,19 @@ def automation_public(row):
         "requires_confirmation":bool(row['requires_confirmation']),"failure_policy":row['failure_policy'],
         "created_at":row['created_at'],"last_run":row['last_run'],"next_run":row['next_run'],
         "last_result":row['last_result'],"run_count":row['run_count'],"is_running":bool(row['is_running'])}
+
+@app.get('/notifications/inbox')
+def notification_inbox(u=Depends(user)):
+    with connect() as db:
+        rows=db.execute("SELECT id,title,body,created_at FROM agent_notifications WHERE user_id=? AND delivered_at IS NULL ORDER BY created_at DESC LIMIT 100",(u['id'],)).fetchall()
+    return [dict(row) for row in rows]
+
+@app.post('/notifications/{notification_id}/ack')
+def acknowledge_notification(notification_id:str,u=Depends(user)):
+    with connect() as db:
+        cur=db.execute("UPDATE agent_notifications SET delivered_at=? WHERE id=? AND user_id=? AND delivered_at IS NULL",(now(),notification_id,u['id']))
+    if not cur.rowcount: raise HTTPException(404,"Notification introuvable ou déjà traitée")
+    return {"status":"acknowledged"}
 
 @app.post('/automations',status_code=201)
 def create_automation(x:AutomationCreateIn,u=Depends(automation_plan)):
