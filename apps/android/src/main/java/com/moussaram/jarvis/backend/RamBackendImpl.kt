@@ -21,6 +21,13 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.lifecycle.ViewModel
 import com.ramia.data.network.RamApi
+import com.ramia.agent.AgentOrchestrator
+import com.ramia.core.domain.AgentPlan
+import com.ramia.core.domain.AgentStep
+import com.ramia.core.domain.RiskLevel
+import com.ramia.phone.AndroidActionExecutor
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +49,9 @@ class RamBackendImpl(context: Context, private val api: RamApi) : ViewModel(), R
     private val appContext = context.applicationContext
     private val _amplitude = MutableStateFlow(0f)
     override val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
+    private val _pendingPlan = MutableStateFlow<AgentPlan?>(null)
+    override val pendingPlan: StateFlow<AgentPlan?> = _pendingPlan.asStateFlow()
+    private var pendingTaskId: String? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private val ttsReady = CompletableDeferred<Unit>()
@@ -110,13 +120,78 @@ class RamBackendImpl(context: Context, private val api: RamApi) : ViewModel(), R
     }
 
     override suspend fun think(prompt: String): String = withTimeout(30_000) {
+        if (_pendingPlan.value != null) throw IllegalStateException("Confirme ou annule d’abord l’action déjà proposée.")
         val response = api.agentTurn(prompt)
         val answer = response.optString("content").trim()
-        if (answer.isEmpty()) throw IllegalStateException("Le serveur RAM IA n’a pas renvoyé de réponse.")
-        val actions = response.optJSONArray("actions")
-        if (actions != null && actions.length() > 0)
-            "$answer\n\nUne action est proposée et n’a pas été exécutée. Ouvrez l’interface RAM IA pour la vérifier et la confirmer."
-        else answer
+        val actions = response.optJSONArray("actions") ?: JSONArray()
+        if (actions.length() == 0) {
+            if (answer.isEmpty()) throw IllegalStateException("Le serveur RAM IA n’a pas renvoyé de réponse.")
+            return@withTimeout answer
+        }
+        val steps = mutableListOf<AgentStep>()
+        var highRisk = false
+        for (index in 0 until actions.length()) {
+            val item = actions.getJSONObject(index)
+            val paramsJson = item.optJSONObject("params") ?: JSONObject()
+            val params = buildMap {
+                val keys = paramsJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, paramsJson.optString(key))
+                }
+            }
+            val risk = item.optString("risk_level", "HIGH")
+            if (risk == "HIGH") highRisk = true
+            steps += AgentStep(item.getString("action"), params, item.optBoolean("requires_confirmation", true))
+        }
+        val plan = AgentPlan(prompt.take(500), if (highRisk) RiskLevel.HIGH else RiskLevel.LOW, steps)
+        val planJson = JSONObject().put("intent", plan.intent).put("risk_level", plan.risk.name)
+        val stepJson = JSONArray()
+        plan.steps.forEach { step ->
+            val params = JSONObject()
+            step.parameters.forEach { (key, value) -> params.put(key, value) }
+            stepJson.put(JSONObject().put("action", step.action).put("params", params)
+                .put("requires_confirmation", step.requiresConfirmation))
+        }
+        planJson.put("steps", stepJson)
+        val created = api.createTask(plan.intent, planJson, plan.risk.name)
+        pendingTaskId = created.getString("id")
+        _pendingPlan.value = plan
+        (answer.ifEmpty { "J’ai préparé une action." }) +
+            "\n\nJe te présente les étapes. Rien ne sera lancé avant ta confirmation."
+    }
+
+    override suspend fun confirmPendingPlan(): String {
+        val plan = _pendingPlan.value ?: return "Aucune action n’attend de confirmation."
+        val id = pendingTaskId ?: throw IllegalStateException("Identifiant de tâche manquant.")
+        api.confirmTask(id, true)
+        val result = AgentOrchestrator(listOf(AndroidActionExecutor(appContext))).run(plan, confirmed = true)
+        val completed = result.steps.filter {
+            it.status.name != "PLANNED" && it.status.name != "AWAITING_CONFIRMATION"
+        }
+        completed.forEach { step ->
+            api.logAction(id, step.action, "ANDROID_INTENT", step.status.name, step.resultMessage)
+        }
+        val remaining = result.steps.filter { it.status.name == "PLANNED" }
+        if (remaining.isNotEmpty()) {
+            _pendingPlan.value = plan.copy(steps = remaining)
+            return "La première étape a été traitée. Vérifie l’écran ouvert, puis confirme l’étape suivante."
+        }
+        api.completeTask(id)
+        _pendingPlan.value = null
+        pendingTaskId = null
+        return if (result.steps.all { it.status.name == "SUCCEEDED" }) {
+            "L’exécuteur Android confirme la réussite des actions autorisées."
+        } else {
+            "La tâche n’a pas entièrement abouti. Consulte le détail dans l’historique des tâches."
+        }
+    }
+
+    override suspend fun cancelPendingPlan() {
+        val id = pendingTaskId
+        if (id != null) api.confirmTask(id, false)
+        _pendingPlan.value = null
+        pendingTaskId = null
     }
 
     override suspend fun speak(text: String) {

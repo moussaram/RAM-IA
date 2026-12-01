@@ -3,9 +3,11 @@ package com.ramia.app.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Base64
 import java.nio.ByteBuffer
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -45,7 +47,22 @@ class TokenVault(context: Context) : SessionTokenStore {
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val existing = try {
+            store.getKey(alias, null) as? SecretKey
+        } catch (_: UnrecoverableKeyException) {
+            store.deleteEntry(alias)
+            null
+        }
+        if (existing != null) {
+            try {
+                // Detect a key invalidated by lock-screen/security changes before
+                // trying to persist a fresh login with the unusable alias.
+                Cipher.getInstance("AES/GCM/NoPadding").init(Cipher.ENCRYPT_MODE, existing)
+                return existing
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                store.deleteEntry(alias)
+            }
+        }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

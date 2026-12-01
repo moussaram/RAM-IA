@@ -24,10 +24,17 @@ class RamViewModel(private val backend: RamBackend) : ViewModel() {
         viewModelScope.launch {
             backend.amplitude.collect { level -> _ui.update { it.copy(amplitude = level) } }
         }
+        viewModelScope.launch {
+            backend.pendingPlan.collect { plan -> _ui.update { it.copy(pendingPlan = plan) } }
+        }
     }
 
     /** Un appui lance le cycle écoute → réflexion → parole. Un second appui l'interrompt. */
     fun onMicClick() {
+        if (_ui.value.pendingPlan != null) {
+            set(AssistantState.IDLE, "Confirme ou annule d'abord l'action proposée.")
+            return
+        }
         if (job?.isActive == true) {
             job?.cancel()
             set(AssistantState.IDLE, "")
@@ -47,6 +54,32 @@ class RamViewModel(private val backend: RamBackend) : ViewModel() {
             } catch (e: Exception) {
                 set(AssistantState.ERROR, e.message ?: "Une erreur est survenue. Réessayez.")
             }
+        }
+    }
+
+    fun onConfirmAction() {
+        if (_ui.value.isExecutingAction) return
+        viewModelScope.launch {
+            _ui.update { it.copy(isExecutingAction = true, caption = "Exécution de l'action confirmée…") }
+            try {
+                val message = backend.confirmPendingPlan()
+                set(AssistantState.IDLE, message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                set(AssistantState.ERROR, e.message ?: "L'action n'a pas pu être exécutée.")
+            } finally {
+                _ui.update { it.copy(isExecutingAction = false) }
+            }
+        }
+    }
+
+    fun onCancelAction() {
+        if (_ui.value.isExecutingAction) return
+        viewModelScope.launch {
+            runCatching { backend.cancelPendingPlan() }
+                .onSuccess { set(AssistantState.IDLE, "Action annulée. Rien n'a été exécuté.") }
+                .onFailure { set(AssistantState.ERROR, it.message ?: "Impossible d'annuler l'action.") }
         }
     }
 

@@ -12,12 +12,15 @@
     <section class="login-card"><a class="brand" href="/"><span class="orb">RAM</span><span><strong>RAM IA</strong><small>Le même assistant, partout.</small></span></a>
       <h1>Connexion</h1><p>Connecte-toi avec le compte utilisé sur Android ou desktop.</p>
       <form id="login-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Se connecter</button></form>
+      <button id="forgot-password-toggle" class="quiet" type="button">Mot de passe oublié ?</button>
+      <form id="forgot-password-form" hidden><label>Email du compte<input name="email" type="email" autocomplete="email" required></label><button class="secondary">Envoyer un code</button></form>
+      <form id="reset-password-form" hidden><label>Email du compte<input name="email" type="email" autocomplete="email" required></label><label>Code reçu<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label><label>Nouveau mot de passe<input name="new_password" type="password" minlength="12" autocomplete="new-password" required></label><button class="primary">Réinitialiser le mot de passe</button></form>
       <p id="login-status" class="status" role="status"></p><p><a href="/inscription/">Créer un compte</a> · <a href="/">Retour au site RAM IA</a></p>
     </section>
   </main>
   <div id="app-view" class="app-view" hidden>
     <aside class="sidebar"><a class="brand" href="/"><span class="orb small-orb">RAM</span><span><strong>RAM IA</strong><small>Assistant Web</small></span></a>
-      <nav aria-label="Navigation RAM IA"><button data-page="chat" class="nav active">Assistant</button><button data-page="history" class="nav">Historique</button><button data-page="tasks" class="nav">Tâches</button><button data-page="automations" class="nav">Automatisations</button><button data-page="memories" class="nav">Mémoires</button><button data-page="vision" class="nav">Vision</button><button data-page="web" class="nav">Web Agent</button><button data-page="subscription" class="nav">Abonnement</button><button data-page="profile" class="nav">Profil</button></nav>
+      <nav aria-label="Navigation RAM IA"><button data-page="chat" class="nav active">Assistant</button><button data-page="history" class="nav">Historique</button><button data-page="tasks" class="nav">Tâches</button><button data-page="automations" class="nav">Automatisations</button><button data-page="notifications" class="nav">Notifications</button><button data-page="memories" class="nav">Mémoires</button><button data-page="vision" class="nav">Vision</button><button data-page="web" class="nav">Web Agent</button><button data-page="subscription" class="nav">Abonnement</button><button data-page="profile" class="nav">Profil</button></nav>
       <div class="account"><span id="account-label">Session active</span><button id="logout" class="quiet">Déconnexion</button></div>
     </aside>
     <section class="main-panel"><header class="topbar"><div><span class="eyebrow">RAM IA · WEB</span><h1 id="page-title">Assistant</h1></div><span id="quota" class="quota"></span></header><div id="page-content" class="page-content"></div><p id="app-status" class="status" role="status" aria-live="polite"></p></section>

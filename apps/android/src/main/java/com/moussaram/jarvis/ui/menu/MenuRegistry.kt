@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -26,6 +27,8 @@ object MenuRegistry {
         MenuItem("settings", "Paramètres", MenuRoutes.SETTINGS, Icons.Outlined.Settings, MenuGroup.SYSTEM),
         MenuItem("memories", "Mémoires", MenuRoutes.MEMORIES, Icons.Outlined.Memory, MenuGroup.OTHER),
         MenuItem("tasks", "Tâches", MenuRoutes.TASKS, Icons.Outlined.TaskAlt, MenuGroup.OTHER),
+        MenuItem("automations", "Automatisations", MenuRoutes.AUTOMATIONS, Icons.Outlined.TaskAlt, MenuGroup.OTHER),
+        MenuItem("notifications", "Notifications", MenuRoutes.NOTIFICATIONS, Icons.Outlined.Notifications, MenuGroup.OTHER),
         MenuItem("vision", "Vision", MenuRoutes.VISION, Icons.Outlined.Visibility, MenuGroup.OTHER),
     )
 }

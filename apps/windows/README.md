@@ -1,8 +1,24 @@
 # RAM IA pour Windows
 
-Application desktop native Java 17/Swing, avec code d’interface et client API partagés avec macOS dans `shared/desktop-ui`. Elle propose connexion/inscription/vérification email, assistant texte, historique, tâches, mémoire (selon droits serveur), abonnement et Web Agent distant avec confirmation interactive des actions à risque.
+Application desktop Java 17/Swing utilisant l’interface et le client API partagés dans `shared/desktop-ui`.
 
-Le client appelle le backend commun en HTTPS (`/auth/*`, `/agent/turn`, `/conversations`, `/agent/tasks`, `/memories`, `/subscription`, `/agent/browser/*`). Les jetons restent en mémoire et disparaissent à la fermeture. Aucun secret OpenAI/SasPay n’est inclus.
+## Fonctions présentes dans le code
+
+- Inscription, vérification email, connexion et déconnexion.
+- Assistant texte, historique des conversations et tâches.
+- Mémoires : consultation, ajout, modification et suppression selon les droits du compte.
+- Vision avec sélection d’image et consentement explicite.
+- Web Agent distant avec confirmation des actions sensibles.
+- Profil, abonnement, paramètres de connexion API.
+- Rappels programmés côté serveur (Ultra/Agent), liste, pause, reprise et suppression.
+- Boîte de notifications avec actualisation automatique lorsque la page est ouverte.
+- Actions système limitées et allowlistées ; une ouverture transmise au système n’est pas présentée comme une action métier vérifiée.
+
+## Limites connues
+
+La dictée vocale utilise Java Sound et l’API de transcription après confirmation explicite ; la lecture vocale locale utilise Windows System.Speech. La présence d’une voix française et les autorisations micro dépendent de la configuration Windows. Les actions natives restent limitées à l’adaptateur autorisé. Les jetons desktop sont conservés en mémoire. Un essai réel sur Windows reste obligatoire.
+
+## Lancement et paquet
 
 Depuis `apps/desktop`, avec Gradle et JDK 17+ :
 
@@ -11,4 +27,4 @@ Depuis `apps/desktop`, avec Gradle et JDK 17+ :
 ../../gradlew :windows:installDist
 ```
 
-Définir `RAMIA_API_BASE_URL=https://votre-api` avant le lancement. Un MSI/EXE distribuable signé exige un hôte Windows et `jpackage` avec certificat de signature. L’audio, les actions système locales, les automatisations et l’édition de profil restent à implémenter; elles ne sont pas simulées.
+Définir `RAMIA_API_BASE_URL=https://votre-api`. Les tâches MSI/EXE exigent un hôte Windows et une signature avant distribution.

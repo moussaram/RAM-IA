@@ -11,9 +11,11 @@ class RamApi(baseUrl: String, private val vault: SessionTokenStore) {
     private val base = baseUrl.trimEnd('/')
     init { require(base.startsWith("https://", ignoreCase = true)) { "L’API RAM IA doit utiliser HTTPS." } }
 
-    suspend fun register(name: String, username: String, email: String, password: String) = call("POST", "/auth/register", JSONObject().put("name",name).put("username",username).put("email",email).put("password",password))
-    suspend fun verify(email: String, code: String) = call("POST", "/auth/verify-email", JSONObject().put("email",email).put("code",code))
-    suspend fun resendVerification(email: String) = call("POST", "/auth/resend-verification", JSONObject().put("email",email))
+    suspend fun register(name: String, username: String, email: String, password: String) = call("POST", "/auth/register", JSONObject().put("name",name).put("username",username).put("email",email).put("password",password), false)
+    suspend fun verify(email: String, code: String) = call("POST", "/auth/verify-email", JSONObject().put("email",email).put("code",code), false)
+    suspend fun resendVerification(email: String) = call("POST", "/auth/resend-verification", JSONObject().put("email",email), false)
+    suspend fun forgotPassword(email: String) = call("POST", "/auth/forgot-password", JSONObject().put("email",email), false)
+    suspend fun resetPassword(email: String, code: String, newPassword: String) = call("POST", "/auth/reset-password", JSONObject().put("email",email).put("code",code).put("new_password",newPassword), false)
     suspend fun login(email: String, password: String): JSONObject {
         val tokens = call("POST", "/auth/login", JSONObject().put("email",email).put("password",password), authenticated = false)
         vault.save(tokens.getString("access_token"), tokens.getString("refresh_token"))
@@ -113,6 +115,8 @@ class RamApi(baseUrl: String, private val vault: SessionTokenStore) {
     suspend fun updateMemory(id: String, content: String) = call("PUT", "/memories/$id", JSONObject().put("content",content).put("category","note"))
     suspend fun deleteMemory(id: String) = call("DELETE", "/memories/$id")
     suspend fun tasks() = call("GET", "/agent/tasks")
+    suspend fun notifications() = call("GET", "/notifications/inbox")
+    suspend fun acknowledgeNotification(id: String) = call("POST", "/notifications/${java.net.URLEncoder.encode(id, "UTF-8")}/ack", JSONObject())
     suspend fun automationAccess() = call("GET", "/automations/access")
     suspend fun automations() = call("GET", "/automations")
     suspend fun automation(id: String) = call("GET", "/automations/${java.net.URLEncoder.encode(id, "UTF-8")}")
@@ -136,6 +140,13 @@ class RamApi(baseUrl: String, private val vault: SessionTokenStore) {
         }
     )
     suspend fun subscriptionPaymentStatus(paymentId: String) = call("GET", "/subscription/payments/$paymentId")
+    suspend fun pendingSubscriptionPayment() = call("GET", "/subscription/payments/pending")
+    suspend fun retrySubscriptionCheckout(paymentId: String, method: String, phone: String, countryCode: String? = null, network: String? = null) = call(
+        "POST", "/subscription/payments/$paymentId/retry", JSONObject().put("method",method).put("phone",phone).apply {
+            countryCode?.let { put("country_code",it) }
+            network?.let { put("network",it) }
+        }
+    )
     suspend fun createTask(intent: String, plan: JSONObject, risk: String) = call("POST", "/agent/tasks", JSONObject().put("intent",intent).put("plan",plan).put("risk_level",risk))
     suspend fun confirmTask(id: String, confirmed: Boolean) = call("POST", "/agent/tasks/$id/confirm", JSONObject().put("confirmed",confirmed))
     suspend fun logAction(id: String, action: String, mechanism: String, status: String, detail: String?) = call("POST", "/agent/tasks/$id/logs", JSONObject().put("action_type",action).put("mechanism",mechanism).put("status",status).put("detail",detail))

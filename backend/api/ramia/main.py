@@ -1,30 +1,45 @@
 """RAM IA REST API, including server-verified SasPay subscriptions."""
-import asyncio, base64, binascii, hashlib, hmac, json, secrets, time, uuid
+import asyncio, base64, binascii, hashlib, hmac, json, logging, secrets, time, uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request, Form
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request, Form, Header
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from .config import settings
 from .db import connect, initialize
-from .mail import send_verification, send_newsletter_confirmation
+from .mail import send_verification, send_newsletter_confirmation, send_password_reset
 from .schemas import *
 from .security import *
 from .providers import AIProvider, VisionProvider
 from .browser_agent import BrowserAgent
 from .memory import retrieve_context
 from .saspay import SasPayClient, SasPayError
+from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, list_workspace, read_workspace_file, write_workspace_file, run_readonly_command, retrieve_skills_context
+import subprocess
 
-app=FastAPI(title="RAM IA API",version="0.1.0")
+
+logger=logging.getLogger("ramia.api")
+auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvider(); browser_agent=BrowserAgent(ai); saspay=SasPayClient()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize()
+    from .automation_worker import start as start_automation_worker
+    from .automation_worker import stop as stop_automation_worker
+    start_automation_worker()
+    try:
+        yield
+    finally:
+        stop_automation_worker()
+        await browser_agent.close()
+
+app=FastAPI(title="RAM IA API",version="0.1.0",lifespan=lifespan)
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
-auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvider(); browser_agent=BrowserAgent(ai); saspay=SasPayClient()
 def uid(): return str(uuid.uuid4())
 def now(): return datetime.now(timezone.utc).isoformat()
-@app.on_event("startup")
-def startup(): initialize()
-@app.on_event("shutdown")
-async def shutdown(): await browser_agent.close()
 @app.get('/health')
 def health(): return {"status":"ok","ai":"openai" if settings.openai_api_key else "unconfigured","payments":"saspay" if settings.saspay_api_key and settings.saspay_webhook_secret else "unconfigured"}
 def user(c:HTTPAuthorizationCredentials|None=Depends(auth)):
@@ -79,6 +94,13 @@ def record_auth_attempt(action,subject,succeeded):
     with connect() as db:
         db.execute("INSERT INTO auth_attempts VALUES(?,?,?,?,?)",(uid(),hashed,action,int(succeeded),stamp))
         db.execute("DELETE FROM auth_attempts WHERE attempted_at<?",(stamp-30*86400,))
+def check_request_limit(action,subject,limit,window_seconds):
+    """Rate-limit all requests for an action, independently of success or failure."""
+    hashed=hash_subject(subject); cutoff=int(time.time())-window_seconds
+    with connect() as db:
+        count=db.execute("SELECT COUNT(*) AS n FROM auth_attempts WHERE subject_hash=? AND action=? AND attempted_at>=?",(hashed,action,cutoff)).fetchone()['n']
+    if count>=limit: raise HTTPException(429,"Trop de demandes. Réessayez plus tard.")
+    record_auth_attempt(action,subject,True)
 @app.post('/auth/register',status_code=201)
 def register(x:RegisterIn):
     if len(settings.jwt_secret)<32: raise HTTPException(503,"RAMIA_JWT_SECRET (32 caractères minimum) absent")
@@ -119,6 +141,57 @@ def resend_verification(x:ResendVerifyIn):
     except Exception: sent=False
     if not sent: raise HTTPException(503,"Serveur email indisponible ; code non envoyé")
     return {"status":"if_pending_code_sent"}
+
+@app.post('/auth/forgot-password', status_code=202)
+def forgot_password(x:PasswordResetRequestIn):
+    email=str(x.email).strip().lower()
+    check_auth_limit('password_reset_request',email,3,3600)
+    # Count every request to avoid repeated mail floods without revealing account existence.
+    record_auth_attempt('password_reset_request',email,False)
+    with connect() as db:
+        account=db.execute("SELECT id FROM users WHERE email=? AND account_status='email_verified'",(email,)).fetchone()
+    if not account:
+        return {"status":"if_account_exists_email_sent"}
+    code=new_code()
+    stamp=int(time.time())
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(stamp,account['id']))
+        db.execute("INSERT INTO password_resets VALUES(?,?,?,?,NULL,?)",(uid(),account['id'],hash_code(code),stamp+900,stamp))
+        db.execute("DELETE FROM password_resets WHERE created_at<?",(stamp-30*86400,))
+    try:
+        sent=send_password_reset(email,code)
+    except Exception:
+        sent=False
+    if not sent:
+        logger.warning("Password reset email delivery failed; invalidating the unsent reset code")
+        with connect() as db:
+            db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(int(time.time()),account['id']))
+    return {"status":"if_account_exists_email_sent"}
+
+@app.post('/auth/reset-password')
+def reset_password(x:PasswordResetIn):
+    email=str(x.email).strip().lower()
+    check_auth_limit('password_reset_verify',email,8,900)
+    password_hash=hash_password(x.new_password)
+    stamp=int(time.time())
+    try:
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT p.id,p.user_id,p.code_hash,p.expires_at FROM password_resets p JOIN users u ON u.id=p.user_id WHERE u.email=? AND u.account_status='email_verified' AND p.used_at IS NULL ORDER BY p.created_at DESC LIMIT 1",(email,)).fetchone()
+            if not row or row['expires_at']<stamp or not secrets.compare_digest(row['code_hash'],hash_code(x.code)):
+                raise ValueError("Code invalide ou expiré")
+            changed=db.execute("UPDATE password_resets SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>=?",(stamp,row['id'],stamp))
+            if changed.rowcount!=1:
+                raise ValueError("Code déjà utilisé")
+            db.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash,row['user_id']))
+            db.execute("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",(stamp,row['user_id']))
+            db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(stamp,row['user_id']))
+    except ValueError:
+        record_auth_attempt('password_reset_verify',email,False)
+        raise HTTPException(400,"Code invalide ou expiré")
+    record_auth_attempt('password_reset_verify',email,True)
+    return {"status":"password_reset","message":"Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe."}
 
 @app.post('/newsletter/subscribe', status_code=202)
 def newsletter_subscribe(x: NewsletterSubscribeIn):
@@ -285,7 +358,11 @@ async def agent_turn(x:AgentTurnIn,u=Depends(user)):
         used=db.execute("SELECT messages_used FROM usage_quotas WHERE user_id=? AND period=?",(u['id'],period)).fetchone()['messages_used']
     try:
         messages=[{"role":r['role'],"content":r['content']} for r in reversed(history)]+[{"role":"user","content":x.content}]
-        result=await ai.agent_turn(messages, retrieve_context(u['id'], " ".join([x.content] + [r['content'] for r in history if r['role']=='user'][-4:]), cid))
+        query_text=" ".join([x.content] + [r['content'] for r in history if r['role']=='user'][-4:])
+        context=retrieve_context(u['id'], query_text, cid)
+        skills=retrieve_skills_context(u['id'], query_text)
+        if skills: context += "\n\n<saved_agent_skills>\n"+skills+"\n</saved_agent_skills>"
+        result=await ai.agent_turn(messages, context, u['id'])
     except Exception as error:
         with connect() as db: db.execute("UPDATE usage_quotas SET messages_used=MAX(0,messages_used-1),updated_at=? WHERE user_id=? AND period=?",(now(),u['id'],period))
         if isinstance(error,RuntimeError): raise HTTPException(503,"Fournisseur IA non configuré ; quota non consommé")
@@ -313,6 +390,13 @@ def append_browser_answer(user_id:str, content:str):
         if conversation:
             db.execute("INSERT INTO messages VALUES(?,?,?,?,?)",(uid(),conversation['id'],'assistant',content[:12000],stamp))
             db.execute("UPDATE conversations SET updated_at=? WHERE id=?",(stamp,conversation['id']))
+
+@app.post('/agent/url/validate')
+async def validate_agent_url(x: URLCheckIn, u=Depends(user)):
+    check_request_limit('url_validation',u["id"],30,300)
+    if not await browser_agent._public_https(x.url):
+        raise HTTPException(422,"Seules les URL HTTPS publiques sont autorisées.")
+    return {"valid":True}
 
 @app.post('/agent/browser/mission')
 async def browser_mission(x:BrowserMissionIn,u=Depends(pro)):
@@ -432,6 +516,19 @@ def automation_public(row):
         "created_at":row['created_at'],"last_run":row['last_run'],"next_run":row['next_run'],
         "last_result":row['last_result'],"run_count":row['run_count'],"is_running":bool(row['is_running'])}
 
+@app.get('/notifications/inbox')
+def notification_inbox(u=Depends(user)):
+    with connect() as db:
+        rows=db.execute("SELECT id,title,body,created_at FROM agent_notifications WHERE user_id=? AND delivered_at IS NULL ORDER BY created_at DESC LIMIT 100",(u['id'],)).fetchall()
+    return [dict(row) for row in rows]
+
+@app.post('/notifications/{notification_id}/ack')
+def acknowledge_notification(notification_id:str,u=Depends(user)):
+    with connect() as db:
+        cur=db.execute("UPDATE agent_notifications SET delivered_at=? WHERE id=? AND user_id=? AND delivered_at IS NULL",(now(),notification_id,u['id']))
+    if not cur.rowcount: raise HTTPException(404,"Notification introuvable ou déjà traitée")
+    return {"status":"acknowledged"}
+
 @app.post('/automations',status_code=201)
 def create_automation(x:AutomationCreateIn,u=Depends(automation_plan)):
     if x.trigger.type!='SCHEDULE': raise HTTPException(422,"Ce déclencheur événementiel n’est pas encore disponible sur cet appareil")
@@ -488,12 +585,15 @@ def update_automation(automation_id:str,x:AutomationCreateIn,u=Depends(user)):
 def set_automation_status(automation_id:str,x:AutomationStatusIn,u=Depends(user)):
     if x.status=='ACTIVE': require_automation_entitlement(u['id'])
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         row=db.execute("SELECT id FROM automations WHERE id=? AND user_id=?",(automation_id,u['id'])).fetchone()
         if not row: raise HTTPException(404,"Automatisation introuvable")
         if x.status=='ACTIVE':
             n=db.execute("SELECT COUNT(*) AS n FROM automations WHERE user_id=? AND status='ACTIVE'",(u['id'],)).fetchone()['n']
             if n>=20: raise HTTPException(429,"La limite de 20 automatisations actives est atteinte")
-        db.execute("UPDATE automations SET status=?,is_running=CASE WHEN ?='ACTIVE' THEN is_running ELSE 0 END WHERE id=?",(x.status,x.status,automation_id))
+        else:
+            db.execute("UPDATE automation_runs SET status='CANCELLED',ended_at=?,error='Automatisation mise en pause ou désactivée' WHERE automation_id=? AND status='RUNNING'",(now(),automation_id))
+        db.execute("UPDATE automations SET status=?,is_running=CASE WHEN ?='ACTIVE' THEN is_running ELSE 0 END WHERE id=? AND user_id=?",(x.status,x.status,automation_id,u['id']))
     return {"status":x.status}
 
 @app.delete('/automations/{automation_id}',status_code=204)
@@ -583,6 +683,131 @@ async def analyze_vision(x:VisionIn,u=Depends(pro)):
     if not image or len(image)>8*1024*1024: raise HTTPException(413,"Image vide ou supérieure à 8 Mo")
     try: return await vision_provider.analyze(image,x.question)
     except RuntimeError: raise HTTPException(503,"Fournisseur de vision non configuré ; image non conservée")
+@app.get('/agent/capabilities')
+def agent_capabilities(u=Depends(user)):
+    from .platform_capabilities import capability_manifest
+    return capability_manifest()
+
+@app.get('/connectors/status')
+def connectors_status(u=Depends(user)):
+    from .connector_registry import public_status
+    from .config import settings as runtime_settings
+    status=public_status()
+    status.append({"name":"mcp_primary","kind":"mcp","enabled":bool(runtime_settings.mcp_url and runtime_settings.mcp_token)})
+    status.append({"name":"sandbox","kind":"execution","enabled":bool(runtime_settings.sandbox_url and runtime_settings.sandbox_secret)})
+    return status
+
+@app.get('/connectors/mcp/tools')
+async def mcp_tools(u=Depends(pro)):
+    try:
+        from .mcp_gateway import list_tools
+        from .config import settings as runtime_settings
+        tools=await asyncio.to_thread(list_tools)
+        allowed=set(runtime_settings.mcp_allowed_tools)
+        with connect() as db:
+            enabled={row["tool_name"] for row in db.execute("SELECT tool_name FROM user_mcp_tools WHERE user_id=?",(u["id"],))}
+        return {"tools":[{**tool,"allowed":tool["name"] in allowed,"enabled_for_account":tool["name"] in enabled} for tool in tools]}
+    except Exception as error:
+        raise HTTPException(503,str(error))
+
+@app.put('/connectors/mcp/consent')
+def mcp_consent(x:McpEnableIn,u=Depends(pro)):
+    allowed=set(settings.mcp_allowed_tools)
+    if any(name not in allowed for name in x.tools): raise HTTPException(403,"Un ou plusieurs outils ne sont pas autorisés par la configuration serveur.")
+    with connect() as db:
+        db.execute("DELETE FROM user_mcp_tools WHERE user_id=?",(u["id"],))
+        for name in set(x.tools):
+            db.execute("INSERT INTO user_mcp_tools(user_id,tool_name,enabled_at) VALUES(?,?,?)",(u["id"],name,now()))
+    return {"enabled_tools":sorted(set(x.tools))}
+
+@app.post('/connectors/mcp/call')
+async def mcp_call(x:McpCallIn,u=Depends(pro)):
+    if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant l’appel d’un outil MCP.")
+    with connect() as db:
+        enabled=db.execute("SELECT 1 FROM user_mcp_tools WHERE user_id=? AND tool_name=?",(u["id"],x.name)).fetchone()
+    if not enabled: raise HTTPException(403,"Active d’abord cet outil MCP pour ton compte.")
+    try:
+        from .mcp_gateway import call_tool
+        result=await asyncio.to_thread(call_tool,x.name,x.arguments)
+        return {"status":"completed","result":result}
+    except PermissionError as error: raise HTTPException(403,str(error))
+    except ValueError as error: raise HTTPException(422,str(error))
+    except Exception as error: raise HTTPException(502,str(error))
+
+@app.post('/messaging/telegram/pair')
+def telegram_pair(u=Depends(user)):
+    if not settings.telegram_bot_token or not settings.telegram_webhook_secret:
+        raise HTTPException(503,"La passerelle Telegram n’est pas configurée sur le serveur.")
+    code=secrets.token_urlsafe(9); expires=int(time.time())+600
+    with connect() as db:
+        db.execute("DELETE FROM telegram_pairings WHERE expires_at<?",(int(time.time()),))
+        db.execute("INSERT INTO telegram_pairings(code_hash,user_id,expires_at) VALUES(?,?,?)",(hash_code(code),u['id'],expires))
+    return {"code":code,"expires_in":600,"instruction":"Envoie /pair suivi de ce code à ton bot Telegram RAM IA."}
+
+def _telegram_send(chat_id:str,text:str):
+    import urllib.request
+    payload=json.dumps({"chat_id":chat_id,"text":text[:4000]}).encode()
+    request=urllib.request.Request("https://api.telegram.org/bot"+settings.telegram_bot_token+"/sendMessage",data=payload,
+        headers={"Content-Type":"application/json"},method="POST")
+    with urllib.request.urlopen(request,timeout=15) as response: return json.loads(response.read(64_000))
+
+@app.post('/webhooks/telegram')
+async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|None=Header(default=None)):
+    if not settings.telegram_bot_token or not settings.telegram_webhook_secret:
+        raise HTTPException(503,"Passerelle Telegram non configurée.")
+    if not x_telegram_bot_api_secret_token or not secrets.compare_digest(x_telegram_bot_api_secret_token,settings.telegram_webhook_secret):
+        raise HTTPException(401,"Signature webhook invalide.")
+    try: update=await request.json()
+    except Exception: raise HTTPException(400,"Événement Telegram invalide.")
+    message=update.get("message") or update.get("edited_message") or {}
+    chat=message.get("chat") or {}; chat_id=str(chat.get("id",""))
+    text_in=message.get("text","")
+    if chat.get("type") != "private": return {"ok":True,"ignored":"private_chats_only"}
+    if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
+    pair_command=re.match(r"^/pair(?:@[A-Za-z0-9_]+)?\s+(.+)$",text_in.strip(),re.IGNORECASE)
+    if pair_command:
+        check_auth_limit("telegram_pair",chat_id,10,900)
+        code=pair_command.group(1).strip()
+        with connect() as db:
+            pairing=db.execute("SELECT user_id FROM telegram_pairings WHERE code_hash=? AND expires_at>=?",(hash_code(code),int(time.time()))).fetchone()
+            owner=pairing["user_id"] if pairing else None
+            if owner:
+                db.execute("INSERT INTO telegram_links(user_id,chat_id,linked_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,linked_at=excluded.linked_at",(owner,chat_id,now()))
+                db.execute("DELETE FROM telegram_pairings WHERE code_hash=?",(hash_code(code),))
+        record_auth_attempt("telegram_pair",chat_id,bool(owner))
+        reply=("Connexion réussie. Tu peux maintenant parler à RAM IA ici." if owner
+               else "Code de liaison invalide ou expiré. Génère un nouveau code depuis l’application RAM IA.")
+        await asyncio.to_thread(_telegram_send,chat_id,reply)
+        return {"ok":True,"paired":bool(owner)}
+    with connect() as db:
+        linked=db.execute("SELECT user_id FROM telegram_links WHERE chat_id=?",(chat_id,)).fetchone()
+    if not linked:
+        await asyncio.to_thread(_telegram_send,chat_id,"Pour connecter ton compte, ouvre RAM IA et demande un code de liaison Telegram.")
+        return {"ok":True,"paired":False}
+    owner=linked["user_id"]
+    try:
+        context=retrieve_context(owner,text_in)
+        response=await ai.agent_turn([{"role":"user","content":text_in[:6000]}],memory_context=context,user_id=owner)
+        answer=response.get("content","") or "Je n’ai pas obtenu de réponse."
+        if response.get("actions"):
+            answer+="\n\nJ’ai préparé une action. Pour la vérifier et la confirmer, ouvre l’application RAM IA."
+        await asyncio.to_thread(_telegram_send,chat_id,answer)
+    except Exception:
+        await asyncio.to_thread(_telegram_send,chat_id,"Je rencontre un problème technique. Réessaie depuis l’application RAM IA.")
+    return {"ok":True}
+
+@app.post('/agent/sandbox/execute')
+async def execute_sandbox(x:SandboxExecuteIn,u=Depends(pro)):
+    if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant toute exécution.")
+    if x.argv[0] not in {"python","python3"}: raise HTTPException(422,"Seule l’exécution Python est activée dans le sandbox.")
+    if not any(item.path=="main.py" for item in x.files): raise HTTPException(422,"Le fichier main.py est obligatoire.")
+    try:
+        from .sandbox_client import execute, SandboxUnavailable
+        result=await asyncio.to_thread(execute,u['id'],x.argv,[item.model_dump() for item in x.files],x.timeout_seconds)
+        return result
+    except SandboxUnavailable as error:
+        raise HTTPException(503,str(error))
+
 @app.post('/agent/tasks',status_code=201)
 def create_task(x:TaskIn,u=Depends(user)):
     steps=x.plan.get('steps')
@@ -612,11 +837,24 @@ def task(tid:str,u=Depends(user)):
 @app.post('/agent/tasks/{tid}/confirm')
 def confirm(tid:str,x:ConfirmIn,u=Depends(user)):
     with connect() as db:
-        r=db.execute("SELECT * FROM agent_tasks WHERE id=? AND user_id=?",(tid,u['id'])).fetchone()
+        db.execute("BEGIN IMMEDIATE")
+        r=db.execute("SELECT status FROM agent_tasks WHERE id=? AND user_id=?",(tid,u['id'])).fetchone()
         if not r: raise HTTPException(404,"Tâche introuvable")
+        # A REDIRECTED multi-step task may be resumed after the user completes
+        # the previous hand-off. Terminal states cannot be reopened.
+        current=r['status']
+        if current=='CONFIRMED' and x.confirmed:
+            return {"status":"CONFIRMED","already_confirmed":True}
+        if current=='RUNNING' and x.confirmed:
+            return {"status":"RUNNING","already_confirmed":True}
+        if current=='CANCELED' and not x.confirmed:
+            return {"status":"CANCELED","already_canceled":True}
+        if current not in ('PLANNED','REDIRECTED'):
+            raise HTTPException(409,"Cette tâche a déjà été terminée ou a changé d’état.")
         status='CONFIRMED' if x.confirmed else 'CANCELED'
-        db.execute("UPDATE agent_tasks SET status=? WHERE id=?",(status,tid))
-    return {"status":status,"message":"Le téléphone doit encore exécuter puis vérifier les actions."}
+        changed=db.execute("UPDATE agent_tasks SET status=? WHERE id=? AND user_id=? AND status IN ('PLANNED','REDIRECTED')",(status,tid,u['id']))
+        if changed.rowcount!=1: raise HTTPException(409,"L’état de la tâche a changé. Actualise puis réessaie.")
+    return {"status":status,"message":"La confirmation autorise le client RAM IA à traiter les étapes prévues."}
 @app.post('/agent/tasks/{tid}/logs',status_code=201)
 def log_action(tid:str,x:ActionLogIn,u=Depends(user)):
     with connect() as db:
@@ -737,8 +975,16 @@ async def reconcile_payment(local_id: str, raw_payload: str = ""):
 
 
 @app.post('/subscription/checkout', status_code=201)
+def definitive_saspay_rejection(error_text: str) -> bool:
+    return error_text.startswith("SASPAY_REJECTED:") or (
+        error_text.startswith("SASPAY_HTTP_") and not any(
+            error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (408,409,425,429,500,501,502,503,504)
+        )
+    )
+
 @app.post('/payments/init', status_code=201)
 async def checkout(x: CheckoutIn, u=Depends(user)):
+    check_request_limit('payment_create',u["id"],5,3600)
     if not settings.saspay_api_key or not settings.saspay_webhook_secret:
         raise HTTPException(503, "SasPay n’est pas configuré côté serveur")
     if x.method == "momo":
@@ -766,13 +1012,13 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
         else:
             subscription_id = subscription["id"]
         customer = db.execute("SELECT name,email FROM users WHERE id=?", (u["id"],)).fetchone()
-        db.execute("INSERT INTO payments(id,user_id,subscription_id,amount,currency,method,status,provider_ref,checkout_url,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING',NULL,NULL,?,?)", (payment_id,u["id"],subscription_id,amount,currency,x.method,stamp,stamp))
+        db.execute("INSERT INTO payments(id,user_id,subscription_id,amount,currency,method,status,provider_ref,checkout_url,created_at,updated_at,country_code,network,phone_hash) VALUES(?,?,?,?,?,?,'PENDING',NULL,NULL,?,?,?,?,?)", (payment_id,u["id"],subscription_id,amount,currency,x.method,stamp,stamp,x.country_code.upper() if x.country_code else None,x.network or ("card" if x.method=="card" else None),hash_code(x.phone)))
         if subscription and subscription["status"] != "ACTIVE":
             db.execute("UPDATE subscriptions SET status='PENDING' WHERE id=?", (subscription_id,))
     name_parts = customer["name"].strip().split()
     first = name_parts[0] if name_parts else "RAM IA"
     last = " ".join(name_parts[1:])
-    return_url = f"{settings.public_base_url.rstrip('/')}/subscription/return?payment_id={payment_id}"
+    return_url = f"{settings.public_base_url.rstrip('/')}/assistant/?payment_id={payment_id}"
     provider_payload = {
         "amount": f"{amount / 100:.2f}" if currency == "USD" else f"{amount:.2f}",
         "currency": currency,
@@ -788,39 +1034,110 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
         provider_ref = str(result.get("id", ""))
         checkout_url = str(result.get("checkout_url", ""))
         status = str(result.get("status", "")).upper()
+        if status in {"FAILED","CANCELLED","EXPIRED"}:
+            if provider_ref:
+                with connect() as db:
+                    db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?",(provider_ref,checkout_url,now(),payment_id))
+            failed=apply_provider_payment_status(payment_id,{"status":status},"create."+status.lower(),json.dumps(result))
+            return {"id":payment_id,"status":failed["status"],"retry_required":False,"checkout_url":None,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
         if not provider_ref or status not in {"PENDING", "SUCCESS"}:
             raise SasPayError("SASPAY_INVALID_RESPONSE")
         with connect() as db:
             db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?", (provider_ref,checkout_url,now(),payment_id))
         if status == "SUCCESS":
-            await reconcile_payment(payment_id)
+            reconciled=await reconcile_payment(payment_id)
+            status=reconciled["status"]
     except SasPayError as error:
         error_text = str(error)
         # A timeout, 5xx, or malformed response can happen after SasPay created
         # the charge. Preserve PENDING so the same idempotency key can be reconciled.
-        definitive_rejection = error_text.startswith("SASPAY_REJECTED:") or (
-            error_text.startswith("SASPAY_HTTP_") and not any(
-                error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (429, 500, 501, 502, 503, 504)
-            )
-        )
-        if definitive_rejection:
-            with connect() as db:
-                db.execute("UPDATE payments SET status='FAILED',updated_at=? WHERE id=?", (now(),payment_id))
-                db.execute("UPDATE subscriptions SET plan='FREE',status='FREE',started_at=NULL,current_period_end=NULL WHERE id=? AND status='PENDING'", (subscription_id,))
-        if error_text.startswith("SASPAY_HTTP_") or error_text.startswith("SASPAY_REJECTED:"):
-            raise HTTPException(502, "SasPay n’a pas pu créer le paiement") from error
-        raise HTTPException(503, "SasPay est indisponible ou mal configuré") from error
-    return {"id":payment_id,"status":"PENDING" if status == "PENDING" else "SUCCESS","checkout_url":checkout_url,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
+        if definitive_saspay_rejection(error_text):
+            apply_provider_payment_status(payment_id,{"status":"FAILED"},"create.rejected",error_text)
+            raise HTTPException(502, "SasPay a refusé le paiement. Tu peux réessayer avec de nouvelles informations.") from error
+        # Keep the local payment ID so the same SasPay idempotency key can be retried.
+        return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"message":"La réponse de SasPay n’a pas pu être confirmée. Relance la vérification avec le même paiement.","subscription":subscription_for(u["id"])}
+    return {"id":payment_id,"status":status,"retry_required":False,"checkout_url":checkout_url,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
 
+
+@app.get('/subscription/payments/pending')
+def pending_subscription_payment(u=Depends(user)):
+    with connect() as db:
+        row=db.execute("SELECT id,status,provider_ref,checkout_url,method,country_code,network,phone_hash,created_at FROM payments WHERE user_id=? AND status='PENDING' ORDER BY created_at DESC LIMIT 1",(u["id"],)).fetchone()
+    if not row: return {"id":None,"status":"NONE","retry_required":False}
+    return {"id":row["id"],"status":row["status"],"retry_required":not bool(row["provider_ref"]) and bool(row["phone_hash"]),"needs_support":not bool(row["provider_ref"]) and not bool(row["phone_hash"]),"checkout_url":row["checkout_url"],"method":row["method"],"country_code":row["country_code"],"network":row["network"],"created_at":row["created_at"]}
 
 @app.get('/subscription/payments/{payment_id}')
 async def subscription_payment_status(payment_id: str, u=Depends(user)):
+    check_request_limit('payment_status',u["id"],30,300)
     with connect() as db:
         payment = db.execute("SELECT id FROM payments WHERE id=? AND user_id=?", (payment_id,u["id"])).fetchone()
     if not payment:
         raise HTTPException(404, "Paiement introuvable")
     result = await reconcile_payment(payment_id)
-    return {"id":result["id"],"status":result["status"],"subscription":subscription_for(u["id"])}
+    return {"id":result["id"],"status":result["status"],"retry_required":result["status"]=="PENDING" and not result["provider_ref"] and bool(result["phone_hash"]),"needs_support":result["status"]=="PENDING" and not result["provider_ref"] and not bool(result["phone_hash"]),"checkout_url":result["checkout_url"],"method":result["method"],"country_code":result["country_code"],"network":result["network"],"subscription":subscription_for(u["id"])}
+
+
+@app.post('/subscription/payments/{payment_id}/retry', status_code=202)
+async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(user)):
+    check_request_limit('payment_retry',u["id"],5,900)
+    if not settings.saspay_api_key or not settings.saspay_webhook_secret:
+        raise HTTPException(503,"SasPay n’est pas configuré côté serveur")
+    if not settings.public_base_url.startswith("https://"):
+        raise HTTPException(503,"Configurez RAMIA_PUBLIC_BASE_URL en HTTPS pour le retour SasPay")
+    with connect() as db:
+        payment=db.execute("SELECT * FROM payments WHERE id=? AND user_id=?",(payment_id,u["id"])).fetchone()
+        customer=db.execute("SELECT name,email FROM users WHERE id=?",(u["id"],)).fetchone()
+    if not payment: raise HTTPException(404,"Paiement introuvable")
+    if payment["status"]!="PENDING" or payment["provider_ref"]:
+        raise HTTPException(409,"Ce paiement n’est plus en attente de création. Vérifiez son statut.")
+    if x.method!=payment["method"]:
+        raise HTTPException(422,"Le moyen de paiement doit rester identique pour réutiliser cette demande.")
+    if not payment["phone_hash"]:
+        raise HTTPException(409,"Cette demande de paiement est trop ancienne pour être relancée automatiquement. Vérifie son statut ou contacte le support.")
+    expected_country=x.country_code.upper() if x.country_code else None
+    expected_network=x.network or ("card" if x.method=="card" else None)
+    if payment["country_code"]!=expected_country or payment["network"]!=expected_network or not secrets.compare_digest(payment["phone_hash"],hash_code(x.phone)):
+        raise HTTPException(422,"Pour éviter un doublon, réutilise exactement le même pays, opérateur et numéro que lors de la première demande.")
+    if x.method=="momo":
+        if not x.country_code or not x.network: raise HTTPException(422,"Choisissez un pays et un opérateur Mobile Money")
+        try: available=await saspay.payment_network_available(x.country_code.upper(),x.network)
+        except SasPayError as error: raise HTTPException(502,"Impossible de vérifier la disponibilité SasPay") from error
+        if not available: raise HTTPException(422,"Cet opérateur n’est pas disponible dans ce pays")
+    name_parts=customer["name"].strip().split()
+    provider_payload={
+        "amount":f"{payment['amount']/100:.2f}" if payment["currency"]=="USD" else f"{payment['amount']:.2f}",
+        "currency":payment["currency"],
+        "country":x.country_code.upper() if x.method=="momo" else "XX",
+        "description":"Abonnement RAM IA PRO · 30 jours",
+        "customer":{"email":customer["email"],"first_name":name_parts[0] if name_parts else "RAM IA","last_name":" ".join(name_parts[1:]),"phone":x.phone},
+        "network":x.network if x.method=="momo" else "card",
+        "return_url":f"{settings.public_base_url.rstrip('/')}/assistant/?payment_id={payment_id}",
+        "fee_charge_mode":"DEDUCTED",
+    }
+    try:
+        result=await saspay.create_payment(provider_payload,payment_id)
+        provider_ref=str(result.get("id",""))
+        checkout_url=str(result.get("checkout_url",""))
+        status=str(result.get("status","")).upper()
+        if status in {"FAILED","CANCELLED","EXPIRED"}:
+            if provider_ref:
+                with connect() as db: db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?",(provider_ref,checkout_url,now(),payment_id))
+            failed=apply_provider_payment_status(payment_id,{"status":status},"create.retry."+status.lower(),json.dumps(result))
+            return {"id":payment_id,"status":failed["status"],"retry_required":False,"checkout_url":None,"subscription":subscription_for(u["id"])}
+        if not provider_ref or status not in {"PENDING","SUCCESS"}:
+            return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"message":"SasPay n’a pas encore fourni de référence vérifiable.","subscription":subscription_for(u["id"])}
+        with connect() as db:
+            db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=? AND status='PENDING' AND provider_ref IS NULL",(provider_ref,checkout_url,now(),payment_id))
+        if status=="SUCCESS":
+            reconciled=await reconcile_payment(payment_id)
+            status=reconciled["status"]
+        return {"id":payment_id,"status":status,"retry_required":False,"checkout_url":checkout_url,"amount":normalized_amount(payment["amount"]/100 if payment["currency"]=="USD" else payment["amount"]),"currency":payment["currency"],"subscription":subscription_for(u["id"])}
+    except SasPayError as error:
+        error_text=str(error)
+        if definitive_saspay_rejection(error_text):
+            apply_provider_payment_status(payment_id,{"status":"FAILED"},"create.retry.rejected",error_text)
+            raise HTTPException(502,"SasPay a refusé la relance du paiement.") from error
+        return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"message":"SasPay est toujours indisponible. Réessaie plus tard avec le même paiement.","subscription":subscription_for(u["id"])}
 
 
 @app.post('/payments/webhook')
@@ -862,3 +1179,47 @@ def subscription_return(payment_id: str):
     from urllib.parse import quote
     safe_id = quote(payment_id, safe="")
     return HTMLResponse(f"<meta name='viewport' content='width=device-width'><title>RAM IA</title><p>Retournez dans RAM IA pour vérifier l’état du paiement.</p><a href='ramia://subscription/payment-return?payment_id={safe_id}'>Ouvrir RAM IA</a>")
+
+@app.get("/agent/skills")
+def agent_skills_list(u=Depends(user)):
+    return {"skills": list_skills(u["id"])}
+
+@app.get("/agent/skills/{name}")
+def agent_skills_get(name: str, u=Depends(user)):
+    item=get_skill(u["id"],name)
+    if not item: raise HTTPException(404,"Compétence introuvable")
+    return item
+
+@app.put("/agent/skills/{name}")
+def agent_skills_put(name: str, x: SkillUpsertIn, u=Depends(user)):
+    try: return save_skill(u["id"],name,x.description,x.content,"user")
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.delete("/agent/skills/{name}")
+def agent_skills_delete(name: str, u=Depends(user)):
+    if not delete_skill(u["id"],name): raise HTTPException(404,"Compétence introuvable")
+    return {"deleted":True,"name":name}
+
+@app.get("/agent/workspace")
+def agent_workspace_list(path: str=".", u=Depends(user)):
+    try: return {"entries":list_workspace(u["id"],path)}
+    except FileNotFoundError as exc: raise HTTPException(404,str(exc))
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.get("/agent/workspace/file")
+def agent_workspace_read(path: str, u=Depends(user)):
+    try: return {"path":path,"content":read_workspace_file(u["id"],path)}
+    except FileNotFoundError as exc: raise HTTPException(404,str(exc))
+    except ValueError as exc: raise HTTPException(422,str(exc))
+    except UnicodeDecodeError: raise HTTPException(415,"Le fichier n’est pas un texte UTF-8")
+
+@app.put("/agent/workspace/file")
+def agent_workspace_write(x: WorkspaceFileIn, u=Depends(user)):
+    try: return write_workspace_file(u["id"],x.path,x.content)
+    except ValueError as exc: raise HTTPException(422,str(exc))
+
+@app.post("/agent/terminal/read-only")
+def agent_terminal_read_only(x: TerminalCommandIn, u=Depends(user)):
+    try: return run_readonly_command(u["id"],x.argv)
+    except subprocess.TimeoutExpired: raise HTTPException(408,"Commande interrompue après 10 secondes")
+    except ValueError as exc: raise HTTPException(422,str(exc))

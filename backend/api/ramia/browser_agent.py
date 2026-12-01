@@ -131,7 +131,13 @@ class BrowserAgent:
             if session_id:
                 raise LookupError("BROWSER_SESSION_NOT_FOUND")
             if len(self._sessions) >= MAX_SESSIONS:
-                oldest = min(self._sessions.values(), key=lambda item: item.touched)
+                # Never evict another user's active browser or a session waiting
+                # for explicit confirmation. Fail closed when every slot is busy.
+                idle = [item for item in self._sessions.values()
+                        if not item.lock.locked() and item.pending is None]
+                if not idle:
+                    raise RuntimeError("BROWSER_SESSION_CAPACITY")
+                oldest = min(idle, key=lambda item: item.touched)
                 await oldest.context.close()
                 del self._sessions[oldest.user_id]
             if self._playwright is None:

@@ -7,11 +7,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 /** Read-only screen text access. It runs only after the user enables this Android service. */
 class RamAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.packageName?.toString() != packageName) {
-            captureVisibleText()?.let { lastExternalSnapshot = it }
-        }
-    }
+    /** Do not inspect or cache other apps in the background. Screen text is read only
+     * when the user explicitly confirms the one-shot phone.screen.read action. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
@@ -52,13 +50,10 @@ class RamAccessibilityService : AccessibilityService() {
             val service = instance ?: return null
             val current = service.captureVisibleText()
             val selected = current?.takeUnless { it.startsWith("Application au premier plan : ${service.packageName}") }
-                ?: lastExternalSnapshot
-            lastExternalSnapshot = null
             lastSnapshot = selected
             return selected
         }
         fun takeLastSnapshot(): String? = lastSnapshot.also { lastSnapshot = null }
         fun isEnabledInApp(): Boolean = instance != null
-        @Volatile private var lastExternalSnapshot: String? = null
     }
 }

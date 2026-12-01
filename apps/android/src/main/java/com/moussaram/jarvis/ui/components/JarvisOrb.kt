@@ -1,7 +1,6 @@
 package com.moussaram.jarvis.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,233 +8,160 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
+import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.moussaram.jarvis.ui.state.AssistantState
-import com.moussaram.jarvis.ui.theme.RamColors
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.math.sqrt
 
-private data class P3(val x: Float, val y: Float, val z: Float)
-private data class RingSpec(val tilt: Float, val rx: Float, val ry: Float, val seed: Float)
-private data class Spark(val angle: Float, val radius: Float, val size: Float, val speed: Float)
+private val Night = Color(0xFF00111F)
+private val ElectricBlue = Color(0xFF087BFF)
+private val DeepBlue = Color(0xFF003EBD)
+private val Aqua = Color(0xFF16E8FF)
+private val WhiteBlue = Color(0xFFEAFBFF)
 
-private fun fibonacciSphere(n: Int): List<P3> {
-    val golden = PI * (3.0 - sqrt(5.0))
-    return List(n) { i ->
-        val y = 1f - 2f * (i + 0.5f) / n
-        val r = sqrt(1f - y * y)
-        val t = (golden * i).toFloat()
-        P3(cos(t) * r, y, sin(t) * r)
-    }
-}
-
-/** Orbe central : globe de particules, méridiens, anneaux orbitaux et puce « R ». */
+/** Orbe Jarvis : double anneau bleu, cœur noir lumineux et onde vocale cyan. */
 @Composable
-fun JarvisOrb(
-    state: AssistantState,
-    amplitude: Float,
-    modifier: Modifier = Modifier,
-) {
-    val transition = rememberInfiniteTransition(label = "orb")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing)),
-        label = "spin",
+fun JarvisOrb(state: AssistantState, amplitude: Float, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "jarvis-orb")
+    val breathe by transition.animateFloat(
+        initialValue = 0.96f, targetValue = 1.035f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathing",
     )
-    val orbit by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing)),
-        label = "orbit",
-    )
-    val breath by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breath",
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2800), RepeatMode.Restart),
+        label = "wave-phase",
     )
     val energy by animateFloatAsState(
         targetValue = when (state) {
-            AssistantState.IDLE -> 0.2f
-            AssistantState.LISTENING -> 0.45f + amplitude * 0.55f
-            AssistantState.THINKING -> 0.7f
-            AssistantState.SPEAKING -> 0.55f + amplitude * 0.45f
-            AssistantState.ERROR -> 0.15f
+            AssistantState.IDLE -> 0.22f
+            AssistantState.LISTENING -> 0.55f + amplitude.coerceIn(0f, 1f) * 0.45f
+            AssistantState.THINKING -> 0.38f
+            AssistantState.SPEAKING -> 0.55f + amplitude.coerceIn(0f, 1f) * 0.45f
+            AssistantState.ERROR -> 0.12f
         },
-        animationSpec = tween(350),
-        label = "energy",
+        animationSpec = tween(280),
+        label = "voice-energy",
     )
-
-    val measurer = rememberTextMeasurer()
-    val points = remember { fibonacciSphere(300) }
-    val rings = remember {
-        listOf(RingSpec(-22f, 1.58f, 0.42f, 0f), RingSpec(24f, 1.52f, 0.36f, 2.1f), RingSpec(82f, 1.22f, 0.28f, 4.2f))
-    }
-    val sparks = remember {
-        List(26) { i ->
-            val f = i / 26f
-            Spark(f * 2f * PI.toFloat(), 1.08f + (i * 37 % 10) / 14f, 1.2f + (i % 3) * 0.7f, 0.4f + (i % 5) * 0.15f)
-        }
+    val error = state == AssistantState.ERROR
+    val blue = if (error) Color(0xFFFF5368) else ElectricBlue
+    val cyan = if (error) Color(0xFFFF9AA5) else Aqua
+    val greeting = when (state) {
+        AssistantState.IDLE -> "Bonjour, comment puis-je vous aider ?"
+        AssistantState.LISTENING -> "Je vous écoute…"
+        AssistantState.THINKING -> "Je réfléchis…"
+        AssistantState.SPEAKING -> "Je vous réponds…"
+        AssistantState.ERROR -> "Une erreur est survenue"
     }
 
-    val isError = state == AssistantState.ERROR
-    val c1 = if (isError) RamColors.Danger else RamColors.Cyan
-    val c2 = if (isError) RamColors.Danger else RamColors.Violet
-    val c3 = if (isError) RamColors.Danger else RamColors.Amber
-    val c4 = if (isError) RamColors.Danger else RamColors.Gold
-
-    Canvas(modifier) {
-        val c = center
-        val base = size.minDimension * 0.30f
-        val r = base * (1f + 0.02f * breath + 0.06f * energy)
-
-        // Halo
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(c2.copy(alpha = 0.18f + 0.22f * energy), Color.Transparent),
-                center = c, radius = r * 2.1f,
-            ),
-            radius = r * 2.1f, center = c,
-        )
-
-        // Corps du globe
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to RamColors.CoreFill.copy(alpha = 0.85f),
-                0.7f to c2.copy(alpha = 0.16f),
-                1f to c1.copy(alpha = 0.42f),
-                center = c, radius = r,
-            ),
-            radius = r, center = c,
-        )
-        drawCircle(
-            brush = Brush.sweepGradient(listOf(c1, c2, c4, c1), center = c),
-            radius = r, center = c, style = Stroke(2.2f),
-        )
-
-        // Méridiens
-        for (k in 0 until 7) {
-            val phase = Math.toRadians((spin + k * 180.0 / 7)).toFloat()
-            val w = abs(cos(phase)) * r
-            drawOval(
-                color = (if (k % 2 == 0) c1 else c2).copy(alpha = 0.32f),
-                topLeft = Offset(c.x - w, c.y - r), size = Size(2 * w, 2 * r),
-                style = Stroke(1.1f),
-            )
-        }
-        // Parallèles
-        for (lat in -2..2) {
-            val dy = r * lat * 0.32f
-            val hw = sqrt((r * r - dy * dy).coerceAtLeast(0f))
-            drawOval(
-                color = c1.copy(alpha = 0.22f),
-                topLeft = Offset(c.x - hw, c.y + dy - hw * 0.16f), size = Size(2 * hw, hw * 0.32f),
-                style = Stroke(1f),
-            )
-        }
-
-        // Particules en rotation
-        val a = Math.toRadians(spin.toDouble()).toFloat()
-        val ca = cos(a); val sa = sin(a)
-        points.forEachIndexed { i, p ->
-            val x = p.x * ca + p.z * sa
-            val z = -p.x * sa + p.z * ca
-            val depth = (z + 1f) / 2f
-            val color = when {
-                i % 7 == 0 -> c3
-                i % 5 == 0 -> c2
-                else -> lerp(c1, c2, depth)
-            }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val unit = size.minDimension
+            val outer = unit * 0.455f * breathe
+            val inner = unit * 0.355f
+            // Large halo bleu qui détache l'orbe du fond presque noir.
             drawCircle(
-                color = color.copy(alpha = 0.12f + 0.8f * depth),
-                radius = 0.7f + 1.7f * depth,
-                center = Offset(c.x + x * r, c.y + p.y * r),
+                Brush.radialGradient(
+                    listOf(blue.copy(alpha = 0.42f), DeepBlue.copy(alpha = 0.19f), Color.Transparent),
+                    center = c, radius = outer * 1.34f
+                ), radius = outer * 1.34f, center = c
             )
-        }
-
-        // Anneaux orbitaux + satellites
-        val orbitRad = Math.toRadians(orbit.toDouble()).toFloat()
-        rings.forEach { ring ->
-            val wob = sin(orbitRad + ring.seed) * (4f + 6f * energy)
-            rotate(ring.tilt + wob, pivot = c) {
-                val w = r * ring.rx
-                val h = r * ring.ry
-                val brush = Brush.sweepGradient(listOf(c1, c2, c4, c3, c1), center = c)
-                drawOval(brush, Offset(c.x - w, c.y - h), Size(2 * w, 2 * h), alpha = 0.14f, style = Stroke(12f))
-                drawOval(brush, Offset(c.x - w, c.y - h), Size(2 * w, 2 * h), alpha = 0.95f, style = Stroke(2.4f, cap = StrokeCap.Round))
-                val th = orbitRad * (1f + ring.seed * 0.15f) + ring.seed
-                val sat = Offset(c.x + w * cos(th), c.y + h * sin(th))
-                drawCircle(c4.copy(alpha = 0.35f), radius = 11f, center = sat)
-                drawCircle(Color.White, radius = 3.2f, center = sat)
-            }
-        }
-
-        // Étincelles
-        sparks.forEachIndexed { i, s ->
-            val ang = s.angle + orbitRad * s.speed
+            // Anneau extérieur épais, bleu électrique.
             drawCircle(
-                color = (if (i % 2 == 0) c3 else c1).copy(alpha = 0.75f),
-                radius = s.size,
-                center = Offset(c.x + cos(ang) * r * s.radius * 1.25f, c.y + sin(ang) * r * s.radius * 0.95f),
+                Brush.sweepGradient(listOf(DeepBlue, ElectricBlue, Color(0xFF0064FF), DeepBlue), center = c),
+                radius = outer, center = c, style = Stroke(width = unit * 0.105f)
             )
-        }
-
-        // Noyau
-        val core = r * 0.40f
-        drawCircle(RamColors.CoreFill, radius = core, center = c)
-        drawCircle(
-            Brush.sweepGradient(listOf(c1, c2, c1), center = c),
-            radius = core, center = c, style = Stroke(3f),
-        )
-        drawCircle(c2.copy(alpha = 0.4f), radius = core * 0.88f, center = c, style = Stroke(1f))
-
-        // Puce
-        val chip = core * 0.50f
-        val tl = Offset(c.x - chip, c.y - chip)
-        val sz = Size(2 * chip, 2 * chip)
-        drawRoundRect(RamColors.ChipFill, tl, sz, CornerRadius(chip * 0.3f))
-        drawRoundRect(Brush.linearGradient(listOf(c1, c2), tl, tl + Offset(sz.width, sz.height)), tl, sz, CornerRadius(chip * 0.3f), style = Stroke(2.6f))
-        val pin = core * 0.28f
-        for (i in -1..1) {
-            val o = i * chip * 0.5f
-            val pins = listOf(
-                Offset(c.x + o, c.y - chip) to Offset(c.x + o, c.y - chip - pin),
-                Offset(c.x + o, c.y + chip) to Offset(c.x + o, c.y + chip + pin),
-                Offset(c.x - chip, c.y + o) to Offset(c.x - chip - pin, c.y + o),
-                Offset(c.x + chip, c.y + o) to Offset(c.x + chip + pin, c.y + o),
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF147CFF).copy(alpha = 0.30f), Color.Transparent), c, outer * 1.08f),
+                radius = outer * 1.08f, center = c, style = Stroke(width = unit * 0.025f)
             )
-            pins.forEach { (from, to) ->
-                drawLine(c2.copy(alpha = 0.9f), from, to, strokeWidth = 2f, cap = StrokeCap.Round)
-                drawCircle(c1, radius = 3.2f, center = to)
+            // Centre noir profond avec halo bleu concentré au milieu.
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color(0xFF075CEB).copy(alpha = 0.88f),
+                    0.43f to Color(0xFF031D58).copy(alpha = 0.78f),
+                    0.78f to Color(0xFF010713),
+                    1f to Color.Black,
+                    center = c, radius = inner
+                ), radius = inner, center = c
+            )
+            // Liseré cyan intérieur et sa lumière diffuse.
+            drawCircle(cyan.copy(alpha = 0.25f), radius = inner, center = c, style = Stroke(unit * 0.025f))
+            drawCircle(
+                Brush.sweepGradient(listOf(cyan, Color(0xFF247BFF), cyan, Color(0xFF0A50C9), cyan), center = c),
+                radius = inner, center = c, style = Stroke(unit * 0.0065f)
+            )
+            // Halo central derrière l'onde.
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF087BFF).copy(alpha = 0.62f * energy), Color.Transparent), c, inner * 0.78f),
+                radius = inner * 0.78f, center = c
+            )
+            // Ligne de référence et onde lumineuse à plusieurs tracés fins.
+            val waveWidth = inner * 1.78f
+            val waveHeight = inner * 0.39f
+            val left = c.x - waveWidth / 2f
+            val baseline = c.y
+            drawLine(cyan.copy(alpha = 0.34f), Offset(left, baseline), Offset(left + waveWidth, baseline), unit * 0.002f)
+            for (layer in 0..8) {
+                val path = Path()
+                val shift = layer * 0.20f
+                for (i in 0..220) {
+                    val x = i / 220f
+                    val g1 = exp(-((x - 0.39f) * (x - 0.39f)) / 0.0018f)
+                    val g2 = exp(-((x - 0.62f) * (x - 0.62f)) / 0.009f)
+                    val envelope = 0.08f + 0.94f * g1 + 0.46f * g2
+                    val oscillation = sin(x * 34f + phase + shift) * 0.22f +
+                        sin(x * 67f - phase * 1.4f + shift) * 0.08f
+                    val y = baseline - waveHeight * energy * envelope * (0.72f + oscillation)
+                    val point = Offset(left + x * waveWidth, y)
+                    if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                }
+                drawPath(
+                    path,
+                    Brush.horizontalGradient(listOf(Color(0xFF087BFF), cyan, Color(0xFF20BFFF), cyan)),
+                    alpha = 0.16f + (8 - layer) * 0.055f,
+                    style = Stroke(width = unit * (0.0014f + (8 - layer) * 0.00016f), cap = StrokeCap.Round)
+                )
             }
         }
-
-        // Lettre R
-        val layout = measurer.measure(
-            "R",
-            TextStyle(
-                color = Color(0xFFC9F8FF),
-                fontSize = (chip * 1.15f).toSp(),
-                fontWeight = FontWeight.Black,
-            ),
-        )
-        drawText(layout, topLeft = Offset(c.x - layout.size.width / 2f, c.y - layout.size.height / 2f))
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 34.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+        ) {
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(0.72f))
+            Text(
+                text = greeting,
+                color = WhiteBlue,
+                fontSize = 17.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Light,
+                textAlign = TextAlign.Center,
+                letterSpacing = 0.15.sp,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(0.55f))
+        }
     }
 }

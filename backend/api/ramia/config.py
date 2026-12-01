@@ -25,5 +25,12 @@ class Settings:
     openai_stt_model: str = os.getenv("RAMIA_OPENAI_STT_MODEL", "gpt-4o-mini-transcribe")
     openai_tts_model: str = os.getenv("RAMIA_OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
     openai_tts_voice: str = os.getenv("RAMIA_OPENAI_TTS_VOICE", "coral")
+    sandbox_url: str = os.getenv("RAMIA_SANDBOX_URL", "").rstrip("/")
+    sandbox_secret: str = os.getenv("RAMIA_SANDBOX_HMAC_SECRET", "")
+    mcp_url: str = os.getenv("RAMIA_MCP_PRIMARY_URL", "").rstrip("/")
+    mcp_token: str = os.getenv("RAMIA_MCP_PRIMARY_TOKEN", "")
+    mcp_allowed_tools: tuple[str, ...] = tuple(x.strip() for x in os.getenv("RAMIA_MCP_ALLOWED_TOOLS", "").split(",") if x.strip())
+    telegram_bot_token: str = os.getenv("RAMIA_TELEGRAM_BOT_TOKEN", "")
+    telegram_webhook_secret: str = os.getenv("RAMIA_TELEGRAM_WEBHOOK_SECRET", "")
 
 settings = Settings()

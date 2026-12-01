@@ -9,6 +9,11 @@ class RegisterIn(BaseModel):
     device_id: str | None = Field(default=None,max_length=128)
 class VerifyIn(BaseModel): email: EmailStr; code: str = Field(pattern=r"^\d{6}$")
 class ResendVerifyIn(BaseModel): email: EmailStr
+class PasswordResetRequestIn(BaseModel): email: EmailStr
+class PasswordResetIn(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=12,max_length=128)
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
@@ -21,6 +26,7 @@ class MemoryIn(BaseModel): content: str = Field(min_length=1,max_length=2000); c
 class MemoryUpdateIn(MemoryIn): pass
 class TaskIn(BaseModel): intent: str = Field(min_length=1,max_length=500); plan: dict; risk_level: str = Field(pattern="^(LOW|MEDIUM|HIGH)$")
 class ConfirmIn(BaseModel): confirmed: bool
+class URLCheckIn(BaseModel): url: str = Field(min_length=1, max_length=2048)
 class BrowserMissionIn(BaseModel): mission: str = Field(min_length=1, max_length=6000)
 class BrowserConfirmIn(BaseModel): approved: bool
 class ActionLogIn(BaseModel):
@@ -105,3 +111,39 @@ class AutomationRunFinishIn(BaseModel):
     steps: list[dict] = Field(default_factory=list, max_length=20)
     error: str | None = Field(default=None, max_length=2000)
     result_summary: str | None = Field(default=None, max_length=2000)
+
+
+class SkillUpsertIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1, max_length=48000)
+
+class WorkspaceFileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=256000)
+
+class TerminalCommandIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    argv: list[str] = Field(min_length=1, max_length=12)
+
+
+class SandboxExecuteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: bool
+    argv: list[str] = Field(min_length=1, max_length=8)
+    files: list[WorkspaceFileIn] = Field(default_factory=list, max_length=8)
+    timeout_seconds: int = Field(default=30, ge=1, le=45)
+
+
+
+class McpCallIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    arguments: dict = Field(default_factory=dict)
+    confirmed: bool
+
+
+class McpEnableIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tools: list[str] = Field(max_length=50)

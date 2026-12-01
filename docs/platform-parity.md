@@ -1,45 +1,45 @@
 # État de parité par plateforme
 
-Référence de comparaison : client Android (sources présentes). Revue initiale : 2026-10-07; audit de suivi : 2026-10-08. Les statuts indiquent ce que le dépôt contient aujourd’hui, non une cible théorique. Les builds desktop compilent les JAR/distributions, mais cela ne prouve ni l’exécution sur Windows/macOS, ni la parité produit, ni la disponibilité d’installateurs signés.
+Mise à jour : 1er décembre 2026. Les statuts décrivent le code présent sur la branche de développement, pas une validation sur chaque appareil ou système.
 
-- `[✓]` Disponible : fonctionnalité vérifiée dans la plateforme concernée.
-- `[~]` Disponible avec adaptation : équivalent identifié ou service partagé présent, adaptation/connexion UI reste à faire.
-- `[!]` Limitation de plateforme : capacité non équivalente ou limitée par le système/navigateur.
-- `[ ]` À implémenter : aucun client ou adaptateur correspondant n’a été trouvé.
+- [✓] vérifié par un test automatisé ou sur la plateforme concernée.
+- [~] fonction présente dans le code, avec adaptation ou validation réelle restante.
+- [!] capacité limitée par le système.
+- [ ] non implémenté.
 
-| Domaine / fonctionnalité de référence Android | Android | Windows | macOS | Web |
-|---|---:|---:|---:|---:|
-| Client applicatif RAM IA et identité | [✓] | [~] Client desktop Java créé | [~] Client desktop Java créé | [~] Client Web `website/assistant/`; site public séparé |
-| UI assistant, navigation et états | [✓] | [~] UI partagée initiale | [~] UI partagée initiale | [~] navigation responsive et vues applicatives, orb/voix à compléter |
-| Conversations synchronisées backend | [~] listes et messages backend; Android utilise la conversation récente | [~] appels API actifs; sélection explicite à finir | [~] appels API actifs; sélection explicite à finir | [~] historique sélectionnable et reprise de chat via `conversation_id` |
-| Texte, agent et orchestration OpenAI côté backend | [~] client Android connecté | [~] chat connecté à `/agent/turn` | [~] chat connecté à `/agent/turn` | [~] pages non connectées |
-| Historique/contexte conversationnel | [~] contexte backend; liste sans ouverture du détail | [~] détail conversations API; sélection explicite à finir | [~] détail conversations API; sélection explicite à finir | [~] liste, détail, sélection et création; conversation conservée au backend |
-| Mémoire utilisateur CRUD | [~] écran/endpoint, mutations Pro | [~] CRUD API connecté | [~] CRUD API connecté | [ ] |
-| Compte, vérification email et session persistante | [✓] UI, refresh et Keystore | [~] inscription/login/refresh; token mémoire | [~] inscription/login/refresh; token mémoire | [~] login/refresh dans l’app, inscription/vérification via le site public, tokens `sessionStorage` |
-| Quota et abonnement | [~] FREE/PRO côté backend; UI abonnement | [~] usage/statut API | [~] usage/statut API | [ ] |
-| Basic et Ultra/Agent | [!] non complets côté backend | [!] | [!] | [!] |
-| SasPay, activation confirmée serveur | [~] Checkout, vérification serveur et webhook signés présents; aucun sandbox réel testé | [!] | [!] | [!] |
-| Capture micro et reconnaissance vocale | [✓] capture PCM puis endpoint | [ ] non implémenté dans le client desktop | [ ] non implémenté dans le client desktop | [ ] capture et transcription non implémentées dans le client |
-| Synthèse et lecture vocale | [✓] endpoint + MediaPlayer | [ ] non implémenté | [ ] non implémenté | [ ] endpoint non raccordé au client |
-| Interruption vocale/barge-in | [✓] capture concurrente/annulation Android | [ ] | [ ] | [!] à concevoir avec API audio navigateur; non disponible actuellement |
-| Recherche Web avec citations | [~] agent backend | [~] backend partagé; UI à faire | [~] backend partagé; UI à faire | [~] backend partagé; UI à faire |
-| Web Agent distant Playwright | [~] missions/confirmations dans l’app | [~] mission + dialogue de confirmation | [~] mission + dialogue de confirmation | [~] service partagé, UI à faire |
-| Navigation Web manuelle | [✓] WebView Android | [~] WebView/ navigateur système à décider | [~] WebKit/navigateur système à décider | [✓] navigateur courant |
-| Plans et confirmations d’actions | [✓] plan backend, dialogue, exécuteur Android | [~] confirmation et action allowlistée; action journalisée | [~] confirmation et action allowlistée; action journalisée | [~] actions autorisées limitées au Web |
-| Actions application locale | [~] applications ciblées/Intents, résultat parfois redirection | [~] URI connues + fallback Web, confirmation et journal | [~] Launch Services allowlist + fallback Web, confirmation et journal | [!] pas de lancement arbitraire d’app locale |
-| Appels et messagerie | [~] composeur/WhatsApp prérempli; utilisateur termine | [~] tel: via handler OS; WhatsApp Web | [~] tel: via handler OS; WhatsApp Web | [!] liens vers services, aucune action locale générale |
-| Brouillons réseaux sociaux | [~] intents; publication manuelle | [~] partage/lien application à faire | [~] partage/lien application à faire | [~] navigation vers service, pas d’API publish |
-| Réglages système | [~] ouverture réglages Android sans modification | [~] liens `ms-settings:` allowlistés | [~] ouverture générale System Settings seulement | [!] interdit par le navigateur |
-| Lecture ponctuelle d’écran | [~] AccessibilityService opt-in en lecture seule | [!] permission/API à étudier et limiter | [!] autorisation Accessibility dédiée, audit nécessaire | [!] page RAM seulement, pas écran global |
-| Vision image | [~] sélecteur, consentement et validation; fournisseur indisponible | [~] sélecteur, consentement, validation; fournisseur absent | [~] sélecteur, consentement, validation; fournisseur absent | [~] input fichier; fournisseur partagé |
-| Automatisations et rappels | [~] modèles Room, scheduler et worker pour `notification.remind`; aucune UI de création/gestion; manifeste référence une `AutomationsActivity` introuvable | [ ] UI, scheduler persistant et adaptateur à faire | [ ] UI, scheduler persistant et adaptateur à faire | [~] liste backend en lecture; pas d’éditeur; tâche serveur possible sans onglet, pas de garantie d’exécution navigateur |
-| Notifications | [~] permission Android 13+ et worker | [~] API notifications natives à faire | [~] notifications natives à faire | [~] permission et contexte navigateur requis |
-| Tâches, runs et journaux synchronisés | [~] création et journaux par l’assistant; écran tâches en lecture seule | [~] liste API en lecture; détail et journaux à faire | [~] liste API en lecture; détail et journaux à faire | [~] liste API en lecture; détails/logs absents |
-| Capacités déclarées réellement disponibles | [~] registry Android affiché | [ ] | [ ] | [ ] |
-| Liens de téléchargement publiés | [~] APK non vérifié ici | [~] app Gradle; MSI/EXE non générés | [~] app Gradle; APP/DMG non générés | [~] page à vérifier/configurer |
+| Domaine | Android | Windows | macOS | Linux | Web |
+|---|---:|---:|---:|---:|---:|
+| Interface Jarvis / assistant texte | [~] | [~] client partagé | [~] client partagé | [~] client partagé | [~] |
+| Historique, tâches et mémoires | [~] | [~] | [~] | [~] | [~] |
+| Inscription, vérification et récupération du mot de passe | [~] | [~] | [~] | [~] | [~] |
+| Abonnement PRO, SasPay, vérification et relance d’un paiement | [~] | [~] | [~] | [~] | [~] |
+| Vision avec consentement | [~] | [~] | [~] | [~] | [~] |
+| Web Agent et confirmations | [~] | [~] | [~] | [~] | [~] |
+| Actions locales autorisées | [~] Android intents/accessibilité ponctuelle | [~] Windows allowlist | [~] Launch Services | [~] xdg-open, GNOME/KDE, notify-send | [!] navigateur limité |
+| Dictée vocale | [~] SpeechRecognizer Android | [~] Java Sound + API transcription | [~] Java Sound + API transcription | [~] Java Sound + API transcription | [~] SpeechRecognition ou MediaRecorder→WAV→API transcription |
+| Lecture vocale | [~] TextToSpeech Android | [~] System.Speech | [~] say | [~] espeak/espeak-ng/speech-dispatcher | [~] speechSynthesis si supportée |
+| Notifications / rappels | [~] WorkManager, vérification toutes les 15 min | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte | [~] boîte actualisée toutes les 30 s quand ouverte |
+| Automatisations | [~] rappels quotidiens côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur | [~] rappels planifiés côté serveur |
+| Paquets installables | [~] APK à valider | [~] MSI/EXE à produire | [~] APP/DMG à produire | [~] DEB/RPM/app-image à produire | [~] site Web |
 
-## Conditions de fermeture de parité
+## Portée réelle des automatisations
 
-Une ligne ne passe à `[✓]` qu’après implémentation et vérification sur la plateforme visée, y compris ses erreurs, permissions, confirmations et limites. Chaque capacité locale doit fournir sa disponibilité réelle au registre partagé. Les résultats d’actions doivent distinguer réussite, échec et redirection vers l’utilisateur. Les fonctions serveur (identité, compte, conversation, mémoire, contexte, quota et permissions de plan) doivent garder une source canonique unique. Le relevé écran par écran et l’inventaire des contrôles Android sont documentés dans [`feature-parity.md`](feature-parity.md).
+L’interface permet maintenant de créer et gérer des rappels planifiés. Le moteur serveur prend en charge l’action `notification.remind` avec déclencheurs ONCE, DELAY, DAILY, WEEKLY et MONTHLY. Cette fonction requiert un plan Ultra ou Agent et un worker backend actif. Ce n’est pas encore un moteur général d’automatisations multi-étapes, d’intégrations arbitraires ou de contrôle permanent des appareils.
 
-Windows/macOS disposent d’un client Java desktop partagé; Android et Web ont leurs clients dédiés. Les détails fonctionnels ci-dessus restent à traiter comme inventaire du code, pas comme vérification de tous les parcours. Le contrôle précis est dans [`feature-parity.md`](feature-parity.md). Au 2026-10-08, un build Android a été lancé dans Termux ARM; le résultat est consigné dans le rapport d’audit. Aucun test sur appareil Windows, macOS ou Android n’a été effectué. La déclaration Android orpheline `AutomationsActivity` a été retirée du manifeste; l’UI de gestion des automatisations reste à construire.
+Le navigateur intégré Android désactive JavaScript et les cookies du navigateur personnel ; ses navigations HTTPS, liens et ressources distantes sont maintenant contrôlés par une politique DNS qui bloque les destinations privées et locales.
+
+Sur Android, les rappels quotidiens sont créés via le serveur. WorkManager vérifie la boîte persistante et affiche une notification locale, avec permission Android. Sur Web et desktop, la boîte est actualisée lorsque sa page est ouverte ; aucune notification push Web ou desktop n’est revendiquée.
+
+## Voix
+
+Android utilise les services vocaux du système. Le Web utilise SpeechRecognition et speechSynthesis lorsque le navigateur les expose ; le texte reste disponible en cas d’absence de support. Les clients Windows, macOS et Linux disposent maintenant d’une capture micro explicite (Java Sound, WAV envoyé à l’API de transcription) et d’une lecture vocale locale (System.Speech, say, espeak/espeak-ng ou speech-dispatcher). Le Web utilise SpeechRecognition lorsqu’il est disponible, sinon enregistre le micro, convertit la capture en WAV PCM et la transmet à la même API. Les moteurs et permissions dépendent du système ; aucun essai matériel réel n’a encore été effectué.
+
+## Linux : portée du premier incrément
+
+Le client Linux réutilise shared/desktop-ui, le compte, l’API, le moteur Agent et les confirmations desktop. Les actions locales sont limitées à une liste autorisée. xdg-open ouvre des URL HTTPS validées ; les panneaux GNOME/KDE sont lancés par arguments explicites ; notify-send est facultatif. Aucun shell arbitraire, installation de paquet, lecture globale d’écran ou modification silencieuse de paramètres n’est exposé.
+
+Les compilations Android, Windows, macOS et Linux sont suspendues pendant l’audit fonctionnel. Elles ne seront réactivées qu’après clôture des corrections et des vérifications de code. Les paquets et tests sur appareils/distributions réels restent à faire.
+
+## Interface Jarvis commune
+
+Les cinq clients utilisent la même référence visuelle : fond noir/bleu nuit, grand anneau extérieur bleu électrique, contour intérieur cyan, cœur circulaire bleu-noir avec halo central, onde sonore animée et message d’accueil blanc à l’intérieur sous l’onde. Les commandes et dimensions s’adaptent à l’écran ; la composition de l’orbe reste la même. L’animation est liée à l’écoute, à la réflexion et à la lecture vocale lorsque l’état est disponible. Les captures comparatives restent à effectuer après réactivation des vérifications de plateforme.

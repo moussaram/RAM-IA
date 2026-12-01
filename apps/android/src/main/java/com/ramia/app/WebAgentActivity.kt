@@ -2,6 +2,7 @@ package com.ramia.app
 
 import android.os.Bundle
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -20,9 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.LocalContext
 import com.moussaram.jarvis.ui.theme.RamColors
 import com.moussaram.jarvis.ui.theme.RamTypography
+import com.ramia.phone.PublicUrlPolicy
+import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
 import java.net.URI
 
 /** Isolated WebView for user-led browsing. It does not automate sites or log into accounts. */
@@ -40,13 +43,15 @@ private fun ControlledWebScreen(initialTarget: String, onBack: () -> Unit) {
     var status by remember { mutableStateOf("Navigation dans un navigateur intégré isolé. Les clics et saisies sont manuels.") }
     val visited = remember { mutableStateListOf<String>() }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(initialTarget, webView) {
         if (initialTarget.isNotBlank() && webView != null) {
             val parsed = runCatching { URI(initialTarget) }.getOrNull()
             val url = if (parsed != null && parsed.scheme == "https" && parsed.host != null) initialTarget
                 else "https://html.duckduckgo.com/html/?q=" + java.net.URLEncoder.encode(initialTarget, "UTF-8")
-            address = url
-            webView?.loadUrl(url)
+            val validated = PublicUrlPolicy.validateHttps(url)
+            if (validated == null) status = "Navigation bloquée : l’adresse n’est pas HTTPS publique."
+            else { address = validated; webView?.loadUrl(validated) }
         }
     }
     DisposableEffect(Unit) { onDispose {
@@ -69,8 +74,11 @@ private fun ControlledWebScreen(initialTarget: String, onBack: () -> Unit) {
                     val target = runCatching { URI(raw) }.getOrNull()
                     val url = if (target != null && target.scheme == "https" && target.host != null) raw
                         else "https://html.duckduckgo.com/html/?q=" + java.net.URLEncoder.encode(raw, "UTF-8")
-                    address = url
-                    webView?.loadUrl(url)
+                    scope.launch {
+                        val validated = PublicUrlPolicy.validateHttps(url)
+                        if (validated == null) status = "Navigation bloquée : l’adresse n’est pas HTTPS publique."
+                        else { address = validated; webView?.loadUrl(validated) }
+                    }
                 }
             }) { Icon(Icons.Rounded.Search, "Rechercher", tint = Color(0xFF45DDF4)) }
         }
@@ -87,8 +95,18 @@ private fun ControlledWebScreen(initialTarget: String, onBack: () -> Unit) {
                     CookieManagerCompat.removeAll(this)
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            val scheme = request?.url?.scheme
-                            return scheme != "https"
+                            val target = request?.url?.toString() ?: return true
+                            if (request.url.scheme != "https") return true
+                            scope.launch {
+                                val validated = PublicUrlPolicy.validateHttps(target)
+                                if (validated == null) status = "Navigation bloquée : destination privée ou non HTTPS."
+                                else webView?.loadUrl(validated)
+                            }
+                            return true
+                        }
+                        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                            val target = request?.url?.toString() ?: return blockedWebResponse()
+                            return if (PublicUrlPolicy.validateHttpsBlocking(target) == null) blockedWebResponse() else null
                         }
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (url != null) {
@@ -114,3 +132,9 @@ private object CookieManagerCompat {
         android.webkit.CookieManager.getInstance().flush()
     }
 }
+
+private fun blockedWebResponse() = WebResourceResponse(
+    "text/plain", "UTF-8", 403, "Blocked by RAM IA URL policy",
+    mapOf("Cache-Control" to "no-store"),
+    ByteArrayInputStream("Navigation bloquée par la politique de sécurité RAM IA.".toByteArray())
+)
