@@ -24,8 +24,9 @@ from .oauth import get_oauth_client, authorize_redirect, verified_identity
 logger=logging.getLogger("ramia.api")
 app=FastAPI(title="RAM IA API",version="0.1.0")
 app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret or secrets.token_urlsafe(32), same_site="none", https_only=settings.environment == "production")
-if settings.cors_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
+# Always install CORS middleware; an empty allow-list denies cross-origin browser calls.
+# Add exact HTTPS origins in RAMIA_CORS_ORIGINS only when the frontend is hosted separately.
+app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
 auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvider(); browser_agent=BrowserAgent(ai); saspay=SasPayClient()
 def uid(): return str(uuid.uuid4())
 def now(): return datetime.now(timezone.utc).isoformat()
