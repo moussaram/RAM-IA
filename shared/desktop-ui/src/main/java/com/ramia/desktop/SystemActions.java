@@ -10,6 +10,7 @@ import java.util.Map;
 interface SystemActions {
     String openApp(String app) throws Exception;
     String openUrl(String value) throws Exception;
+    String speak(String text) throws Exception;
     String showNotification(String title,String body);
     String getSystemInfo();
     String systemOperations(String section) throws Exception;
@@ -47,6 +48,7 @@ interface SystemActions {
 class UnsupportedSystemActions implements SystemActions {
     public String openApp(String app)throws Exception{return "Lancement d’applications non pris en charge sur ce système.";}
     public String openUrl(String value)throws Exception {if(!Desktop.isDesktopSupported()||!Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))throw new UnsupportedOperationException("Ouverture Web indisponible.");Desktop.getDesktop().browse(URI.create(SystemActions.https(value)));return "URL HTTPS ouverte dans le navigateur par défaut.";}
+    public String speak(String text)throws Exception { throw new UnsupportedOperationException("Aucun moteur vocal local n’est disponible sur ce système."); }
     public String showNotification(String title,String body){
         if(!SystemTray.isSupported())return "Les notifications système sont indisponibles dans cette session.";
         try{SystemTray tray=SystemTray.getSystemTray();Image image=new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_ARGB);TrayIcon icon=new TrayIcon(image,"RAM IA");icon.setImageAutoSize(true);tray.add(icon);icon.displayMessage(title,body,TrayIcon.MessageType.INFO);new java.util.Timer(true).schedule(new java.util.TimerTask(){public void run(){tray.remove(icon);}},10000);return "Notification transmise au système.";}catch(Exception e){return "Le système a refusé la notification : "+e.getClass().getSimpleName();}
@@ -72,6 +74,18 @@ final class LinuxSystemActions extends UnsupportedSystemActions {
     }
     public String openApp(String app)throws Exception { String url=URLS.get(app==null?"":app.toLowerCase(java.util.Locale.ROOT)); if(url==null) throw new IllegalArgumentException("Application non disponible dans la liste RAM IA."); return openUrl(url)+" Application native non garantie : ouverture Web de secours."; }
     public String openUrl(String raw)throws Exception { String url=SystemActions.https(raw); if(available("xdg-open")) launch("xdg-open",url); else return super.openUrl(url); return "URL HTTPS transmise au navigateur Linux par défaut."; }
+    public String speak(String raw)throws Exception {
+        String text=raw==null?"":raw.strip();if(text.isEmpty())return "Aucun texte à lire.";if(text.length()>4000)text=text.substring(0,4000);
+        String[] command=available("espeak-ng")?new String[]{"/usr/bin/espeak-ng","-v","fr",text}:
+            available("espeak")?new String[]{"/usr/bin/espeak","-v","fr",text}:
+            available("spd-say")?new String[]{"/usr/bin/spd-say","-l","fr",text}:null;
+        if(command==null)throw new UnsupportedOperationException("Installe espeak-ng, espeak ou speech-dispatcher pour activer la voix Linux.");
+        Process process=new ProcessBuilder(command).redirectErrorStream(true).start();
+        if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new UnsupportedOperationException("La synthèse vocale Linux a dépassé le délai autorisé.");}
+        if(process.exitValue()!=0)throw new UnsupportedOperationException("Le moteur vocal Linux a signalé une erreur.");
+        return "Réponse lue à voix haute par le moteur vocal Linux.";
+    }
+
     public String showNotification(String title,String body) { try { if(available("notify-send")) { launch("notify-send","--app-name=RAM IA",title==null?"RAM IA":title,body==null?"":body); return "Notification transmise au service Linux."; } return super.showNotification(title,body); } catch(Exception e) { return "Notification Linux indisponible : "+e.getClass().getSimpleName(); } }
     public String getSystemInfo() { return super.getSystemInfo()+" · "+System.getenv().getOrDefault("XDG_CURRENT_DESKTOP","bureau non identifié"); }
     public String systemOperations(String section)throws Exception {
@@ -85,6 +99,15 @@ final class LinuxSystemActions extends UnsupportedSystemActions {
 }
 
 final class WindowsSystemActions extends UnsupportedSystemActions {
+    public String speak(String raw)throws Exception {
+        String text=raw==null?"":raw.strip();if(text.isEmpty())return "Aucun texte à lire.";if(text.length()>4000)text=text.substring(0,4000);
+        String script="$text = [Console]::In.ReadToEnd(); Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak($text); $s.Dispose()";
+        Process process=new ProcessBuilder("powershell.exe","-NoProfile","-NonInteractive","-Command",script).start();
+        try(java.io.OutputStream input=process.getOutputStream()){input.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new UnsupportedOperationException("La synthèse vocale Windows a dépassé le délai autorisé.");}
+        if(process.exitValue()!=0)throw new UnsupportedOperationException("Le moteur vocal Windows System.Speech est indisponible.");
+        return "Réponse lue à voix haute par Windows.";
+    }
     public String openApp(String app)throws Exception {
         String key=app==null?"":app.toLowerCase(Locale.ROOT);
         String scheme=switch(key){case "whatsapp"->"whatsapp:";case "instagram"->"instagram:";case "facebook"->"fb:";case "tiktok"->"snssdk1233:";case "youtube"->"youtube:";case "google_maps"->"googlemaps:";default->null;};
@@ -98,6 +121,13 @@ final class WindowsSystemActions extends UnsupportedSystemActions {
 }
 
 final class MacOSSystemActions extends UnsupportedSystemActions {
+    public String speak(String raw)throws Exception {
+        String text=raw==null?"":raw.strip();if(text.isEmpty())return "Aucun texte à lire.";if(text.length()>4000)text=text.substring(0,4000);
+        Process process=new ProcessBuilder("say",text).start();
+        if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new UnsupportedOperationException("La synthèse vocale macOS a dépassé le délai autorisé.");}
+        if(process.exitValue()!=0)throw new UnsupportedOperationException("Le moteur vocal macOS a signalé une erreur.");
+        return "Réponse lue à voix haute par macOS.";
+    }
     private static final Map<String,String> APPS=Map.of("whatsapp","WhatsApp","instagram","Instagram","facebook","Facebook","tiktok","TikTok","youtube","YouTube","chrome","Google Chrome","google_maps","Google Maps");
     public String openApp(String app)throws Exception {String key=app==null?"":app.toLowerCase(Locale.ROOT);String name=APPS.get(key);if(name==null)throw new IllegalArgumentException("Application non disponible dans la liste RAM IA.");Process p=new ProcessBuilder("open","-a",name).start();if(!p.waitFor(4,java.util.concurrent.TimeUnit.SECONDS))return "Demande d’ouverture transmise à macOS pour "+name+".";if(p.exitValue()!=0)return openUrl(SystemActions.appUrl(key));return "Application demandée à macOS : "+name+". Termine l’action dans cette application.";}
     public String systemOperations(String section)throws Exception {if(!"main".equals(section)&&!"settings".equals(section))throw new IllegalArgumentException("Les réglages macOS détaillés nécessitent une autorisation dédiée non configurée.");new ProcessBuilder("open","-a","System Settings").start();return "Réglages Système ouverts. Vérifie et effectue le changement toi-même.";}
