@@ -66,6 +66,7 @@ def get_oauth_client(provider: str):
                 name="apple",
                 client_id=settings.apple_client_id,
                 client_secret=_apple_client_secret(),
+                token_endpoint_auth_method="client_secret_post",
                 server_metadata_url="https://appleid.apple.com/.well-known/openid-configuration",
                 client_kwargs={"scope": "name email"},
             )
