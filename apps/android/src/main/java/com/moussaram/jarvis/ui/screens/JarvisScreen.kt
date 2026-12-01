@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,6 +53,34 @@ fun JarvisScreen(viewModel: RamViewModel) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) viewModel.onMicClick() else launcher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    ui.pendingPlan?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { if (!ui.isExecutingAction) viewModel.onCancelAction() },
+            title = { Text("Confirmer l’action de RAM IA") },
+            text = {
+                Column {
+                    Text("Intention : ${plan.intent}")
+                    Spacer(Modifier.height(8.dp))
+                    plan.steps.forEachIndexed { index, step ->
+                        val parameters = step.parameters.entries.joinToString(", ") { "${it.key}: ${it.value}" }
+                        Text("${index + 1}. ${step.action}" + if (parameters.isBlank()) "" else " — $parameters")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("RAM attend ton accord. Aucun message ne sera envoyé et aucun appel ne sera passé automatiquement.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !ui.isExecutingAction, onClick = viewModel::onConfirmAction) {
+                    Text(if (ui.isExecutingAction) "Exécution…" else "Confirmer")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !ui.isExecutingAction, onClick = viewModel::onCancelAction) {
+                    Text("Annuler")
+                }
+            },
+        )
     }
 }
 
