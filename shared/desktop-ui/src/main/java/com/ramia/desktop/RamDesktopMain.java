@@ -8,7 +8,6 @@ import javax.sound.sampled.*;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.net.URI;
-import java.io.File;
 import java.time.*;
 import java.util.*;
 import java.util.List;
@@ -30,6 +29,8 @@ public final class RamDesktopMain {
     private volatile boolean busy;
     private volatile TargetDataLine activeMicrophone;
     private volatile java.util.concurrent.atomic.AtomicBoolean activeCaptureDiscard;
+    private volatile boolean voiceTranscribing;
+    private volatile long voiceSessionGeneration;
     private volatile boolean voiceOutputEnabled;
     private javax.swing.Timer notificationTimer;
 
@@ -44,7 +45,7 @@ public final class RamDesktopMain {
         root.add(nav,BorderLayout.WEST);content.setBackground(BG);content.setBorder(BorderFactory.createEmptyBorder(24,10,0,0));root.add(content,BorderLayout.CENTER);frame.setContentPane(root);showAssistant();
     }
     private JButton button(String text){JButton b=new JButton(text);b.setForeground(GREEN);b.setBackground(PANEL);b.setFocusPainted(false);b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(34,57,70)),BorderFactory.createEmptyBorder(10,14,10,14)));return b;}
-    private void showLogin(){cancelMicrophone();conversationId="";transcript.setText("");voiceOutputEnabled=false;if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
+    private void showLogin(){cancelMicrophone();voiceSessionGeneration++;message.setText("");conversationId="";transcript.setText("");voiceOutputEnabled=false;if(notificationTimer!=null){notificationTimer.stop();notificationTimer=null;}JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
         JLabel title=new JLabel("RAM IA",SwingConstants.CENTER);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,30));p.add(title,c);c.gridy++;
         JLabel intro=new JLabel("Connecte-toi pour retrouver ton assistant.",SwingConstants.CENTER);intro.setForeground(GREEN);p.add(intro,c);c.gridy++;
         JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
@@ -60,14 +61,14 @@ public final class RamDesktopMain {
         frame.setContentPane(p);frame.revalidate();frame.repaint();
     }
     private JPanel labeled(String label,JComponent field){JPanel p=new JPanel(new BorderLayout(4,4));p.setOpaque(false);JLabel l=new JLabel(label);l.setForeground(MUTED);field.setBackground(PANEL);field.setForeground(GREEN);if(field instanceof javax.swing.text.JTextComponent t)t.setCaretColor(CYAN);p.add(l,BorderLayout.NORTH);p.add(field,BorderLayout.CENTER);return p;}
-    private void enter(){conversationId="";transcript.setText("");showAssistant();refreshUsage();}
+    private void enter(){voiceSessionGeneration++;message.setText("");conversationId="";transcript.setText("");showAssistant();refreshUsage();}
     private void showAssistant(){
         frame.setContentPane(appRoot);content.removeAll();
         JPanel hero=new JPanel();hero.setOpaque(false);hero.setLayout(new BoxLayout(hero,BoxLayout.Y_AXIS));
         JarvisVisual orb=new JarvisVisual();orb.setAlignmentX(Component.CENTER_ALIGNMENT);orb.setPreferredSize(new Dimension(330,330));orb.setMaximumSize(new Dimension(390,390));
         JLabel greeting=new JLabel("Bonjour, comment puis-je vous aider ?",SwingConstants.CENTER);greeting.setForeground(new Color(235,248,255));greeting.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,20));greeting.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel subtitle=new JLabel("RAM IA · ASSISTANT INTELLIGENT",SwingConstants.CENTER);subtitle.setForeground(new Color(115,190,230));subtitle.setFont(new Font(Font.MONOSPACED,Font.PLAIN,10));subtitle.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JButton newConversation=button("Nouvelle conversation");newConversation.setAlignmentX(Component.CENTER_ALIGNMENT);newConversation.addActionListener(e->{if(busy){status.setText("Attends la fin de la réponse avant de créer une conversation.");return;}conversationId="";transcript.setText("RAM IA\nNouvelle conversation prête.\n\n");status.setText("Nouvelle conversation.");});
+        JButton newConversation=button("Nouvelle conversation");newConversation.setAlignmentX(Component.CENTER_ALIGNMENT);newConversation.addActionListener(e->{if(busy||voiceTranscribing){status.setText("Attends la fin de la réponse avant de créer une conversation.");return;}conversationId="";transcript.setText("RAM IA\nNouvelle conversation prête.\n\n");status.setText("Nouvelle conversation.");});
         hero.add(Box.createVerticalStrut(4));hero.add(orb);hero.add(Box.createVerticalStrut(5));hero.add(greeting);hero.add(Box.createVerticalStrut(5));hero.add(subtitle);hero.add(Box.createVerticalStrut(8));hero.add(newConversation);hero.add(Box.createVerticalStrut(15));
         content.add(hero,BorderLayout.NORTH);
         transcript.setEditable(false);transcript.setLineWrap(true);transcript.setWrapStyleWord(true);transcript.setBackground(BG);transcript.setForeground(GREEN);transcript.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));if(conversationId.isBlank()&&transcript.getText().isBlank())transcript.setText("RAM IA\nLes conversations sont envoyées au backend configuré.\n\n");
@@ -118,13 +119,14 @@ public final class RamDesktopMain {
         stopMicrophone();
     }
     private void toggleVoiceCapture(JButton control){
-        if(activeMicrophone!=null){stopMicrophone();control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
+        if(voiceTranscribing)return;
+        if(activeMicrophone!=null){voiceTranscribing=true;control.setEnabled(false);stopMicrophone();control.setText("Transcription…");status.setText("Transcription de ta voix…");return;}
         if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
         if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
         try{
             AudioFormat format=new AudioFormat(44100f,16,1,true,false);
             TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));
-            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
+            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
             Thread capture=new Thread(()->{
                 ByteArrayOutputStream pcm=new ByteArrayOutputStream();byte[] buffer=new byte[4096];
                 try{
@@ -133,14 +135,14 @@ public final class RamDesktopMain {
                         if(count>0){pcm.write(buffer,0,count);if(pcm.size()>=8*1024*1024-44)break;}
                     }
                 }catch(Exception ignored){}finally{try{line.stop();}catch(Exception ignored){}try{line.close();}catch(Exception ignored){}if(activeMicrophone==line)activeMicrophone=null;if(activeCaptureDiscard==discard)activeCaptureDiscard=null;}
-                if(discard.get()){SwingUtilities.invokeLater(()->control.setText("Parler"));return;}
+                if(discard.get()){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");});return;}
                 byte[] raw=pcm.toByteArray();
-                if(raw.length<16000){SwingUtilities.invokeLater(()->{control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
-                byte[] wav=toWav(raw,44100,1,16);
-                new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){control.setText("Parler");try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
+                if(raw.length<16000){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
+                voiceTranscribing=true;byte[] wav=toWav(raw,44100,1,16);
+                new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(generation!=voiceSessionGeneration)return;try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
             },"ramia-microphone-capture");
             capture.setDaemon(true);capture.start();
-        }catch(Exception e){activeMicrophone=null;control.setText("Parler");status.setText("Microphone indisponible : "+error(e));}
+        }catch(Exception e){activeMicrophone=null;voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Microphone indisponible : "+error(e));}
     }
     private static byte[] toWav(byte[] pcm,int sampleRate,int channels,int bits)throws java.io.IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream(pcm.length+44);int byteRate=sampleRate*channels*bits/8,blockAlign=channels*bits/8;
@@ -210,7 +212,7 @@ public final class RamDesktopMain {
             protected Map<String,Object> doInBackground()throws Exception{return api.conversation(id);}
             protected void done(){try{Map<String,Object> data=get();JPanel page=pagePanel(Objects.toString(data.get("title"),"Historique"));JTextArea transcriptView=new JTextArea();transcriptView.setEditable(false);transcriptView.setLineWrap(true);transcriptView.setWrapStyleWord(true);transcriptView.setBackground(BG);transcriptView.setForeground(GREEN);
                 for(Object value:Json.arr(data.get("messages"))){Map<String,Object> message=Json.obj(value);transcriptView.append(("user".equals(message.get("role"))?"TOI":"RAM")+"\n"+Objects.toString(message.get("content"),"")+"\n\n");}
-                page.add(new JScrollPane(transcriptView),BorderLayout.CENTER);JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);JButton back=button("Retour à l’historique"),continueChat=button("Continuer cette conversation");back.addActionListener(e->navigate("Historique"));continueChat.addActionListener(e->{if(busy){status.setText("Attends la fin de la réponse avant de reprendre une conversation.");return;}conversationId=id;transcript.setText("RAM IA\nConversation reprise.\n\n");for(Object value:Json.arr(data.get("messages"))){Map<String,Object> message=Json.obj(value);append("user".equals(message.get("role"))?"TOI":"RAM",Objects.toString(message.get("content"),""));}showAssistant();});actions.add(back);actions.add(continueChat);page.add(actions,BorderLayout.SOUTH);
+                page.add(new JScrollPane(transcriptView),BorderLayout.CENTER);JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.setOpaque(false);JButton back=button("Retour à l’historique"),continueChat=button("Continuer cette conversation");back.addActionListener(e->navigate("Historique"));continueChat.addActionListener(e->{if(busy||voiceTranscribing){status.setText("Attends la fin de la réponse avant de reprendre une conversation.");return;}conversationId=id;transcript.setText("RAM IA\nConversation reprise.\n\n");for(Object value:Json.arr(data.get("messages"))){Map<String,Object> message=Json.obj(value);append("user".equals(message.get("role"))?"TOI":"RAM",Objects.toString(message.get("content"),""));}showAssistant();});actions.add(back);actions.add(continueChat);page.add(actions,BorderLayout.SOUTH);
             }catch(Exception e){status.setText(error(e));}}
         }.execute();
     }
