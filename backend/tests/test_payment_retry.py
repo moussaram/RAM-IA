@@ -29,8 +29,12 @@ def test_uncertain_saspay_creation_can_be_retried_with_same_idempotency_key(tmp_
     request=main.CheckoutIn(method="card",phone="+22997000000")
     created=asyncio.run(main.checkout(request,user))
     assert created["status"]=="PENDING" and created["retry_required"] is True
+    pending=main.pending_subscription_payment(user)
+    assert pending["id"]==created["id"] and pending["retry_required"] is True
     retried=asyncio.run(main.retry_subscription_payment(created["id"],request,user))
     assert retried["status"]=="PENDING" and retried["retry_required"] is False
+    pending=main.pending_subscription_payment(user)
+    assert pending["id"]==created["id"] and pending["retry_required"] is False
     assert fake.keys==[created["id"],created["id"]]
     with dbmod.connect() as db:
         payment=db.execute("SELECT status,provider_ref FROM payments WHERE id=?",(created["id"],)).fetchone()
