@@ -86,7 +86,7 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
         section=target; loading=true; status="Chargement depuis le backend…"
         scope.launch {
             try {
-                val response=when(target) { "Mémoires"->api.memories(); "Tâches"->api.tasks(); "Conversations"->api.conversations(); else->JSONObject() }
+                val response=when(target) { "Mémoires"->api.memories(); "Tâches"->api.tasks(); "Conversations"->api.conversations(); "Notifications"->api.notifications(); else->JSONObject() }
                 val array=response.optJSONArray("items") ?: JSONArray()
                 rows=(0 until array.length()).map { array.getJSONObject(it) }
                 status=if(rows.isEmpty()) "Aucun élément enregistré." else "${rows.size} élément(s)."
@@ -96,12 +96,20 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
     }
     LaunchedEffect(initialSection) {
         when (initialSection) {
-            "Conversations", "Tâches", "Mémoires" -> load(initialSection)
+            "Conversations", "Tâches", "Mémoires", "Notifications" -> load(initialSection)
             "Profil" -> {
                 loading = true
                 status = try { val p=api.profile(); "${p.optString("name")} · @${p.optString("username")} · ${p.optString("email")}" }
                     catch(e:Exception) { if(e is ApiException) e.message ?: "Erreur" else "Connectez-vous au backend." }
                 loading = false
+            }
+        }
+    }
+    LaunchedEffect(section) {
+        if(section=="Notifications") {
+            while(true) {
+                kotlinx.coroutines.delay(30_000)
+                if(!loading) load("Notifications")
             }
         }
     }
@@ -113,11 +121,11 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
             }
             if(section=="menu") {
                 Text("Compte, mémoire et historique", color=RamColors.TerminalGreen.copy(alpha = 0.78f), modifier=Modifier.padding(vertical=12.dp))
-                listOf("Profil","Conversations","Tâches","Mémoires","Vision","Paramètres","Abonnement Pro").forEach { label ->
+                listOf("Profil","Conversations","Tâches","Mémoires","Notifications","Vision","Paramètres","Abonnement Pro").forEach { label ->
                     Card(Modifier.fillMaxWidth().padding(vertical=5.dp).clickable {
                         when(label) {
                             "Profil" -> { section=label; loading=true; scope.launch { status=try { val p=api.profile(); "${p.optString("name")} · @${p.optString("username")} · ${p.optString("email")}" } catch(e:Exception) { if(e is ApiException) e.message ?: "Erreur" else "Connectez-vous au backend." }; loading=false } }
-                            "Conversations","Tâches","Mémoires" -> load(label)
+                            "Conversations","Tâches","Mémoires","Notifications" -> load(label)
                             "Abonnement Pro" -> context.startActivity(Intent(context,SubscriptionActivity::class.java))
                             else -> section=label
                         }
@@ -160,11 +168,15 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                     Text(status, color=RamColors.TerminalGreen.copy(alpha = 0.78f), modifier=Modifier.padding(vertical=8.dp))
                     LazyColumn(Modifier.weight(1f)) {
                         items(rows, key={it.optString("id")}) { row ->
-                            val title=when(section) { "Conversations"->row.optString("title"); "Tâches"->row.optString("intent"); else->row.optString("content") }
+                            val title=when(section) { "Conversations"->row.optString("title"); "Tâches"->row.optString("intent"); "Notifications"->row.optString("title"); else->row.optString("content") }
                             Column(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF101925),RoundedCornerShape(12.dp)).padding(14.dp)) {
                                 Text(title,color=RamColors.TerminalGreen)
-                                val subtitle=when(section) { "Tâches"->"${row.optString("status")} · risque ${row.optString("risk_level")}"; "Conversations"->row.optString("updated_at"); else->row.optString("category") }
+                                val subtitle=when(section) { "Tâches"->"${row.optString("status")} · risque ${row.optString("risk_level")}"; "Conversations"->row.optString("updated_at"); "Notifications"->row.optString("created_at"); else->row.optString("category") }
                                 Text(subtitle,color=RamColors.TerminalGreen.copy(alpha = 0.78f),style=MaterialTheme.typography.labelSmall)
+                                if(section=="Notifications") {
+                                    Text(row.optString("body"),color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick={scope.launch { try { api.acknowledgeNotification(row.optString("id")); load("Notifications") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text("Marquer comme lue") }
+                                }
                                 if(section=="Mémoires") Row {
                                     TextButton(onClick={editingId=row.optString("id"); draft=row.optString("content")}) { Text("Modifier") }
                                     TextButton(onClick={scope.launch { try { api.deleteMemory(row.optString("id")); load("Mémoires") } catch(e:Exception) { status=e.message ?: "Erreur" } }}) { Text("Supprimer") }
