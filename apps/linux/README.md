@@ -1,17 +1,21 @@
 # RAM IA pour Linux
 
-Client desktop RAM IA pour Linux, construit avec Java 17/Swing et le même moteur d’interface/API que Windows et macOS. Il conserve l’expérience RAM IA/Jarvis et se connecte au backend commun en HTTPS.
+Client desktop RAM IA Java 17/Swing utilisant le même moteur d’interface et le même client API que Windows et macOS.
 
-## Fonctions du premier incrément
+## Fonctions présentes dans le code
 
-- Inscription, vérification email, connexion et session en mémoire.
-- Assistant texte, historique, tâches, mémoires, vision avec consentement, abonnement et Web Agent avec confirmations.
+- Inscription, vérification email, connexion et déconnexion.
+- Assistant texte, historique, tâches, mémoires, vision avec consentement, profil et abonnement.
+- Web Agent distant avec confirmations des actions à risque.
+- Rappels planifiés côté serveur (Ultra/Agent), gestion des rappels et boîte de notifications actualisée lorsque sa page est ouverte.
 - Ouverture d’URL HTTPS via xdg-open.
-- Ouverture des panneaux de configuration GNOME/KDE reconnus, après confirmation.
-- Notifications via notify-send quand le service de notifications est disponible.
-- Informations système non sensibles.
+- Ouverture des panneaux GNOME/KDE explicitement allowlistés.
+- Notifications locales via notify-send lorsque le service est disponible.
+- Applications de messagerie et réseaux sociaux via leur version Web de secours.
 
-Les applications de messagerie et réseaux sociaux utilisent leur version Web de secours. RAM IA n’exécute pas de commandes shell arbitraires, ne lit pas les fichiers sans sélection de l’utilisateur et ne modifie pas silencieusement les réglages. Les actions proposées restent soumises à confirmation explicite.
+## Limites connues
+
+La capture micro et la lecture vocale ne sont pas encore intégrées au client desktop. Les actions système restent allowlistées : RAM IA n’exécute pas de commandes shell arbitraires et ne prétend pas vérifier une action après avoir remis la main au système. Les parcours Linux doivent encore être vérifiés sur des distributions réelles et sous X11/Wayland.
 
 ## Prérequis et lancement
 
@@ -32,4 +36,4 @@ sh ./gradlew -p apps/desktop :linux:packageDeb
 sh ./gradlew -p apps/desktop :linux:packageRpm
 ```
 
-DEB nécessite dpkg-deb/fakeroot et RPM nécessite rpmbuild. Les paquets doivent être produits et testés sur une machine Linux cible. La voix native, le barge-in, la lecture globale d’écran et les automatisations natives restent à réaliser.
+Le paquet nommé AppImage est actuellement un répertoire jpackage de type app-image ; l’archive de distribution est un TAR.GZ de ce répertoire, pas un fichier AppImage autonome.
