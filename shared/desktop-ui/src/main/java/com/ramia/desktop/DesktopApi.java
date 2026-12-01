@@ -31,6 +31,11 @@ final class DesktopApi {
     Map<String,Object> me() throws Exception { return call("GET","/me",null,true,true); }
     Map<String,Object> usage() throws Exception { return call("GET","/usage",null,true,true); }
     Map<String,Object> subscription() throws Exception { return call("GET","/subscription",null,true,true); }
+    Map<String,Object> paymentOptions() throws Exception { return call("GET","/subscription/payment-options",null,true,true); }
+    Map<String,Object> pendingPayment() throws Exception { return call("GET","/subscription/payments/pending",null,true,true); }
+    Map<String,Object> paymentStatus(String id) throws Exception { return call("GET","/subscription/payments/"+enc(id),null,true,true); }
+    Map<String,Object> checkout(Map<String,Object> payload) throws Exception { return call("POST","/payments/init",payload,true,true); }
+    Map<String,Object> retryPayment(String id,Map<String,Object> payload) throws Exception { return call("POST","/subscription/payments/"+enc(id)+"/retry",payload,true,true); }
     Map<String,Object> conversations() throws Exception { return call("GET","/conversations",null,true,true); }
     Map<String,Object> conversation(String id) throws Exception { return call("GET","/conversations/"+enc(id),null,true,true); }
     Map<String,Object> memories() throws Exception { return call("GET","/memories",null,true,true); }
