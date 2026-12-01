@@ -31,9 +31,9 @@ def send_password_reset(email: str, code: str) -> bool:
     message["From"]=settings.mail_from
     message["To"]=email
     message.set_content(
-        "Bonjour,\\n\\nVoici votre code de réinitialisation RAM IA : "+code+
-        "\\n\\nCe code expire dans 15 minutes et ne peut être utilisé qu’une seule fois.\\n"+
-        "Si vous n’avez pas demandé cette réinitialisation, ignorez ce message.\\n"
+        "Bonjour,\n\nVoici votre code de réinitialisation RAM IA : "+code+
+        "\n\nCe code expire dans 15 minutes et ne peut être utilisé qu’une seule fois.\n"+
+        "Si vous n’avez pas demandé cette réinitialisation, ignorez ce message.\n"
     )
     with smtplib.SMTP(settings.smtp_host,settings.smtp_port,timeout=15) as server:
         server.starttls()
