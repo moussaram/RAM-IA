@@ -1052,6 +1052,8 @@ def pending_subscription_payment(u=Depends(user)):
 
 @app.get('/subscription/payments/{payment_id}')
 async def subscription_payment_status(payment_id: str, u=Depends(user)):
+    check_auth_limit('payment_status',u["id"],30,300)
+    record_auth_attempt('payment_status',u["id"],False)
     with connect() as db:
         payment = db.execute("SELECT id FROM payments WHERE id=? AND user_id=?", (payment_id,u["id"])).fetchone()
     if not payment:
