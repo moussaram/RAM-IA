@@ -386,6 +386,8 @@ def append_browser_answer(user_id:str, content:str):
 
 @app.post('/agent/url/validate')
 async def validate_agent_url(x: URLCheckIn, u=Depends(user)):
+    check_auth_limit('url_validation',u["id"],30,300)
+    record_auth_attempt('url_validation',u["id"],False)
     if not await browser_agent._public_https(x.url):
         raise HTTPException(422,"Seules les URL HTTPS publiques sont autorisées.")
     return {"valid":True}
