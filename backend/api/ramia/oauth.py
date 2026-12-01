@@ -120,7 +120,7 @@ async def verified_identity(client, request: Request, provider: str, token: dict
         raw_name = user_data.get("name") or {}
         first = raw_name.get("firstName", "") if isinstance(raw_name, dict) else ""
         last = raw_name.get("lastName", "") if isinstance(raw_name, dict) else ""
-        name = re.sub(r"[\\x00-\\x1f\\x7f]", "", f"{first} {last}").strip()[:100] or email.split("@", 1)[0]
+        name = re.sub(r"[\x00-\x1f\x7f]", "", f"{first} {last}").strip()[:100] or email.split("@", 1)[0]
         return {"provider": provider, "subject": str(claims["sub"]), "email": email.lower(), "name": name, "email_verified": True}
 
     if provider == "google":
