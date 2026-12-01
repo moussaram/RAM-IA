@@ -145,7 +145,7 @@ class RamBackendImpl(context: Context, private val api: RamApi) : ViewModel(), R
             steps += AgentStep(item.getString("action"), params, item.optBoolean("requires_confirmation", true))
         }
         val plan = AgentPlan(prompt.take(500), if (highRisk) RiskLevel.HIGH else RiskLevel.LOW, steps)
-        val planJson = JSONObject().put("intent", plan.intent).put("risk_level", plan.risk.name.lowercase())
+        val planJson = JSONObject().put("intent", plan.intent).put("risk_level", plan.risk.name)
         val stepJson = JSONArray()
         plan.steps.forEach { step ->
             val params = JSONObject()
