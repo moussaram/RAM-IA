@@ -1016,12 +1016,19 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
         provider_ref = str(result.get("id", ""))
         checkout_url = str(result.get("checkout_url", ""))
         status = str(result.get("status", "")).upper()
+        if status in {"FAILED","CANCELLED","EXPIRED"}:
+            if provider_ref:
+                with connect() as db:
+                    db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?",(provider_ref,checkout_url,now(),payment_id))
+            failed=apply_provider_payment_status(payment_id,{"status":status},"create."+status.lower(),json.dumps(result))
+            return {"id":payment_id,"status":failed["status"],"retry_required":False,"checkout_url":None,"amount":normalized_amount(amount / 100 if currency == "USD" else amount),"currency":currency,"subscription":subscription_for(u["id"])}
         if not provider_ref or status not in {"PENDING", "SUCCESS"}:
             raise SasPayError("SASPAY_INVALID_RESPONSE")
         with connect() as db:
             db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=?", (provider_ref,checkout_url,now(),payment_id))
         if status == "SUCCESS":
-            await reconcile_payment(payment_id)
+            reconciled=await reconcile_payment(payment_id)
+            status=reconciled["status"]
     except SasPayError as error:
         error_text = str(error)
         # A timeout, 5xx, or malformed response can happen after SasPay created
@@ -1088,7 +1095,9 @@ async def retry_subscription_payment(payment_id: str, x: CheckoutIn, u=Depends(u
             return {"id":payment_id,"status":"PENDING","retry_required":True,"checkout_url":None,"message":"SasPay n’a pas encore fourni de référence vérifiable.","subscription":subscription_for(u["id"])}
         with connect() as db:
             db.execute("UPDATE payments SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=? AND status='PENDING' AND provider_ref IS NULL",(provider_ref,checkout_url,now(),payment_id))
-        if status=="SUCCESS": await reconcile_payment(payment_id)
+        if status=="SUCCESS":
+            reconciled=await reconcile_payment(payment_id)
+            status=reconciled["status"]
         return {"id":payment_id,"status":status,"retry_required":False,"checkout_url":checkout_url,"amount":normalized_amount(payment["amount"]/100 if payment["currency"]=="USD" else payment["amount"]),"currency":payment["currency"],"subscription":subscription_for(u["id"])}
     except SasPayError as error:
         error_text=str(error)
