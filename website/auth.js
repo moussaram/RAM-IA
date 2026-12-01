@@ -1,5 +1,5 @@
 (() => {
-  const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '/api').replace(/\/$/, '');
+  const apiBase = (window.RAMIA_SITE_CONFIG?.apiBaseUrl || '').replace(/\/$/, '');
   const plan = new URLSearchParams(location.search).get('plan');
   let deviceId = localStorage.getItem('ramia_web_device_id');
   if (!deviceId) {
