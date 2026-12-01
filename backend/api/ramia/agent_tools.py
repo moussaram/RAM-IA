@@ -11,6 +11,13 @@ from typing import Any
 from .agent_runtime import list_workspace, read_workspace_file, retrieve_skills_context, save_skill
 
 MAX_TOOL_OUTPUT = 20_000
+_SECRET_PATTERNS = (
+    re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\."),
+)
 
 
 def skill_write_requested(text: str) -> bool:
@@ -66,7 +73,7 @@ def definitions(allow_skill_write: bool = False) -> list[dict]:
 
 
 def execute(name: str, arguments: Any, user_id: str, allow_skill_write: bool = False) -> dict:
-    """Validate and execute one registered, read-only server tool."""
+    """Validate and execute one registered tool with account-scoped access."""
     if not isinstance(arguments, dict):
         return {"ok": False, "error": "Arguments d'outil invalides."}
     try:
@@ -87,6 +94,8 @@ def execute(name: str, arguments: Any, user_id: str, allow_skill_write: bool = F
                 return {"ok": False, "error": "Création de Skill non autorisée sans demande explicite de l'utilisateur."}
             if set(arguments) != {"name", "description", "content"} or not all(isinstance(arguments[key], str) for key in arguments):
                 raise ValueError("Paramètres invalides.")
+            if any(pattern.search(arguments["content"]) for pattern in _SECRET_PATTERNS):
+                raise ValueError("La compétence semble contenir un secret ou jeton ; retire-le avant de sauvegarder.")
             result = save_skill(user_id, arguments["name"], arguments["description"], arguments["content"], source="agent")
         else:
             return {"ok": False, "error": "Outil serveur inconnu ou non autorisé."}
