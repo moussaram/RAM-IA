@@ -157,7 +157,10 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                                 val trigger=JSONObject().put("type","SCHEDULE").put("frequency","DAILY").put("hour",time.hour).put("minute",time.minute).put("time_zone",java.time.ZoneId.systemDefault().id)
                                 val action=JSONObject().put("tool","notification.remind").put("arguments",JSONObject().put("text",automationText.trim())).put("requires_confirmation",false)
                                 val payload=JSONObject().put("name",automationName.trim()).put("trigger",trigger).put("conditions",JSONArray()).put("actions",JSONArray().put(action)).put("requires_confirmation",false).put("failure_policy","STOP")
-                                api.createAutomation(payload);status="Rappel quotidien créé.";load("Automatisations")
+                                api.createAutomation(payload);status="Rappel quotidien créé."
+                                if(Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                else NotificationInboxWorker.enqueueNow(context)
+                                load("Automatisations")
                             } catch(e:Exception) { status=if(e is ApiException) e.message ?: "Erreur API" else e.message ?: "Heure invalide (HH:mm).";loading=false }
                         }
                     }) { Text(if(loading) "Création…" else "Créer un rappel quotidien") }
