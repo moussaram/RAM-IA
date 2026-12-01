@@ -238,4 +238,27 @@ class AIProvider:
 
 class VisionProvider:
     async def analyze(self, image: bytes, question: str) -> dict:
-        raise RuntimeError("VISION_PROVIDER_NOT_CONFIGURED")
+        import base64
+        if not settings.openai_api_key:
+            raise RuntimeError("VISION_PROVIDER_NOT_CONFIGURED")
+        if image.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            mime="image/png"
+        elif image.startswith(b"RIFF") and image[8:12]==b"WEBP":
+            mime="image/webp"
+        else:
+            mime="image/jpeg"
+        encoded=base64.b64encode(image).decode("ascii")
+        payload={
+            "model":settings.openai_chat_model,
+            "instructions":"Tu es RAM IA. Analyse uniquement le contenu visuel fourni. Décris ce qui est visible, distingue clairement les observations des hypothèses et ne prétends pas voir des détails illisibles.",
+            "input":[{"role":"user","content":[
+                {"type":"input_text","text":question[:1000]},
+                {"type":"input_image","image_url":f"data:{mime};base64,{encoded}","detail":"high"}
+            ]}],
+            "max_output_tokens":900
+        }
+        result=await asyncio.to_thread(AIProvider()._request,"responses",payload)
+        answer="".join(part.get("text","") for item in result.get("output",[]) if item.get("type")=="message"
+                       for part in item.get("content",[]) if part.get("type")=="output_text").strip()
+        if not answer: raise ValueError("VISION_EMPTY_RESPONSE")
+        return {"content":answer,"provider":"openai","model":settings.openai_chat_model}
