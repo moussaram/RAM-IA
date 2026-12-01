@@ -6,11 +6,12 @@ arbitrary commands. A production multi-worker deployment should move this loop
 to one dedicated worker process and use PostgreSQL row locking.
 """
 from __future__ import annotations
-import calendar, json, threading, time, uuid
+import calendar, json, logging, threading, time, uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from .db import connect
 
+logger=logging.getLogger(__name__)
 _stop=threading.Event()
 _thread:threading.Thread|None=None
 
@@ -86,7 +87,8 @@ def run_due_once(now:datetime|None=None)->int:
 def _loop():
     while not _stop.is_set():
         try: run_due_once()
-        except Exception: pass
+        except Exception:
+            logger.exception("Échec du cycle du worker d’automatisation RAM IA")
         _stop.wait(5)
 
 def start():
