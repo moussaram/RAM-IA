@@ -676,7 +676,7 @@ async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str|N
     text_in=message.get("text","")
     if not chat_id or not isinstance(text_in,str) or not text_in.strip(): return {"ok":True}
     if text_in.startswith("/pair "):
-        code=text_in.split(maxsplit=1)[1].strip()
+        code=text_in.split(maxsplit=1)[1].strip().split("@",1)[0]
         with connect() as db:
             pairing=db.execute("SELECT user_id FROM telegram_pairings WHERE code_hash=? AND expires_at>=?",(hash_code(code),int(time.time()))).fetchone()
             if not pairing:
