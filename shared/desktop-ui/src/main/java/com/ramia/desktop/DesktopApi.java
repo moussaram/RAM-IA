@@ -44,7 +44,11 @@ final class DesktopApi {
     Map<String,Object> confirmTask(String id,boolean confirmed) throws Exception { return call("POST","/agent/tasks/"+enc(id)+"/confirm",map("confirmed",confirmed),true,true); }
     Map<String,Object> logAction(String id,String action,String mechanism,String status,String detail) throws Exception { return call("POST","/agent/tasks/"+enc(id)+"/logs",map("action_type",action,"mechanism",mechanism,"status",status,"detail",detail),true,true); }
     Map<String,Object> completeTask(String id) throws Exception { return call("POST","/agent/tasks/"+enc(id)+"/complete",Map.of(),true,true); }
-    Map<String,Object> agentTurn(String content) throws Exception { return call("POST","/agent/turn",map("content",content),true,true); }
+    Map<String,Object> agentTurn(String content,String conversationId) throws Exception {
+        Map<String,Object> payload=map("content",content);
+        if(conversationId!=null&&!conversationId.isBlank()) payload.put("conversation_id",conversationId);
+        return call("POST","/agent/turn",payload,true,true);
+    }
     Map<String,Object> addMemory(String content) throws Exception { return call("POST","/memories",map("content",content,"category","note"),true,true); }
     Map<String,Object> updateMemory(String id,String content) throws Exception { return call("PUT","/memories/"+enc(id),map("content",content,"category","note"),true,true); }
     Map<String,Object> deleteMemory(String id) throws Exception { return call("DELETE","/memories/"+enc(id),null,true,true); }
