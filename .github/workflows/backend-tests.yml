@@ -1,10 +1,11 @@
-name: RAM IA backend tests
+name: RAM IA project tests
 
 on:
   push:
     branches: [main]
     paths:
       - "backend/**"
+      - "website/**"
       - "render.yaml"
       - ".github/workflows/backend-tests.yml"
   pull_request:
@@ -37,3 +38,7 @@ jobs:
         run: python -m compileall -q backend/api
       - name: Run backend tests
         run: python -m pytest backend/tests -q
+      - name: Compile website generator
+        run: python -m py_compile website/build_pages.py
+      - name: Run website tests
+        run: python -m pytest website/tests -q
