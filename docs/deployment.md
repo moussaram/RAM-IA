@@ -5,7 +5,7 @@ RAM IA n’est pas prêt à être déployé publiquement avec la configuration p
 ## Backend
 
 1. Choisir un hébergeur et une base de production (PostgreSQL recommandé avant le multi-utilisateur); définir une politique de migration, sauvegarde et restauration.
-2. Injecter via le gestionnaire de secrets `RAMIA_JWT_SECRET` (au moins 32 caractères aléatoires), `OPENAI_API_KEY`, SMTP et `RAMIA_PUBLIC_BASE_URL` HTTPS. SasPay exige en plus sa clé et son secret de signature webhook.
+2. Injecter via le gestionnaire de secrets `RAMIA_JWT_SECRET` (au moins 32 caractères aléatoires), `OPENAI_API_KEY`, SMTP et `RAMIA_PUBLIC_BASE_URL` HTTPS. SasPay exige en plus sa clé et son secret de signature webhook. Pour OAuth, définir `RAMIA_API_PUBLIC_URL`, `RAMIA_WEB_BASE_URL`, les identifiants Google et GitHub et les quatre secrets Apple; enregistrer les trois URL de callback exactes dans les consoles fournisseurs.
 3. Configurer précisément CORS ou un proxy `/api` same-origin, TLS, limites de débit, journalisation sans contenu sensible, supervision et alertes.
 4. Tester l’inscription/confirmation email, renouvellement/révocation de session, quotas, isolation des comptes, webhooks SasPay et restauration sur environnement de préproduction.
 
