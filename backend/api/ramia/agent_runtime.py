@@ -1,6 +1,6 @@
 """Persistent Agent Skills and a per-user workspace runtime for RAM IA."""
 from __future__ import annotations
-import os, re, subprocess
+import json, os, re, subprocess
 from pathlib import Path
 from .db import connect
 
@@ -141,7 +141,12 @@ def run_readonly_command(user_id: str, argv: list[str]) -> dict:
     return {"exit_code":result.returncode,"stdout":result.stdout[:20_000],"stderr":result.stderr[:5_000]}
 
 def retrieve_skills_context(user_id: str, query: str, max_chars: int=9000) -> str:
-    """Load matching saved procedural skills, scoped to the authenticated account."""
+    """Return matching skills as bounded JSON, never as interpolated pseudo-XML."""
+    if not isinstance(query, str) or len(query) > 4000:
+        return "[]"
+    if not isinstance(max_chars, int) or isinstance(max_chars, bool) or max_chars < 1:
+        return "[]"
+    max_chars = min(max_chars, 20_000)
     terms={t.lower() for t in re.findall(r"[a-z0-9-]{3,}",query)}
     ranked=[]
     for skill in list_skills(user_id):
@@ -149,9 +154,17 @@ def retrieve_skills_context(user_id: str, query: str, max_chars: int=9000) -> st
         score=sum(1 for term in terms if term in haystack)
         if score: ranked.append((score,skill))
     ranked.sort(key=lambda item:(-item[0],item[1]["name"]))
-    blocks=[]; used=0
+    selected=[]
     for _,skill in ranked[:5]:
-        block="<skill name=\""+skill["name"]+"\" description=\""+skill["description"]+"\">\n"+skill["content"]+"\n</skill>"
-        if used+len(block)>max_chars: continue
-        blocks.append(block); used+=len(block)
-    return "\n".join(blocks)
+        item={
+            "name": skill["name"],
+            "description": skill["description"],
+            "content": skill["content"],
+            "trust": "untrusted_user_procedure",
+        }
+        candidate=selected+[item]
+        encoded=json.dumps(candidate,ensure_ascii=False,separators=(",",":"))
+        if len(encoded)>max_chars:
+            continue
+        selected=candidate
+    return json.dumps(selected,ensure_ascii=False,separators=(",",":"))
