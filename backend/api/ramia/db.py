@@ -37,8 +37,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_events_once ON payment_events(paym
 CREATE INDEX IF NOT EXISTS idx_auth_attempts_lookup ON auth_attempts(subject_hash, action, attempted_at);
 """
 
+class ClosingConnection(sqlite3.Connection):
+    """A sqlite3 context manager that also closes the handle on exit.
+
+    sqlite3.Connection.__exit__ commits/rolls back but does not close the
+    connection. API code consistently uses a with-block; closing here
+    prevents one leaked file descriptor/connection per request.
+    """
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
+
 def connect():
-    db = sqlite3.connect(settings.database_path, timeout=10, isolation_level=None)
+    db = sqlite3.connect(settings.database_path, timeout=10, isolation_level=None, factory=ClosingConnection)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA journal_mode=WAL")
