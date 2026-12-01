@@ -1,5 +1,6 @@
 """RAM IA REST API, including server-verified SasPay subscriptions."""
 import asyncio, base64, binascii, hashlib, hmac, json, logging, re, secrets, time, uuid
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1161,6 +1162,11 @@ def subscription_return(payment_id: str):
     return HTMLResponse(f"<meta name='viewport' content='width=device-width'><title>RAM IA</title><p>Retournez dans RAM IA pour vérifier l’état du paiement.</p><a href='ramia://subscription/payment-return?payment_id={safe_id}'>Ouvrir RAM IA</a>")
 
 
-# Serve the official website and browser assistant from the same Render service.
+# Serve the official website from the same Render service when its files are present.
+# The repository-relative fallback keeps API tests and local development importable.
 # Keep this catch-all mount last so API routes, /health and /docs take precedence.
-app.mount("/", StaticFiles(directory="/app/website", html=True), name="website")
+website_dir = Path("/app/website")
+if not website_dir.is_dir():
+    website_dir = Path(__file__).resolve().parents[3] / "website"
+if website_dir.is_dir():
+    app.mount("/", StaticFiles(directory=str(website_dir), html=True), name="website")
