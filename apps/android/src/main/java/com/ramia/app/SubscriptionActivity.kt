@@ -153,9 +153,16 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
                         add(PaymentCountry(item.optString("code"),item.optString("name"),entries))
                     }
                 }
-                countries=parsed
+                val preferredCountry=countryCode
+                val preferredNetwork=network
+                countries=parsed.map { item ->
+                    if(item.code==preferredCountry && preferredNetwork.isNotBlank() && item.operators.none { it.first==preferredNetwork })
+                        item.copy(operators=item.operators+(preferredNetwork to preferredNetwork))
+                    else item
+                }
                 if(parsed.isNotEmpty() && parsed.none { it.code==countryCode }) countryCode=parsed.first().code
-                network=parsed.firstOrNull { it.code==countryCode }?.operators?.firstOrNull()?.first.orEmpty()
+                val availableNetworks=countries.firstOrNull { it.code==countryCode }?.operators.orEmpty()
+                if(availableNetworks.none { it.first==network }) network=availableNetworks.firstOrNull()?.first.orEmpty()
             } catch(error:Exception) {
                 status="Catalogue Mobile Money indisponible. Le paiement par carte reste possible."
             }
