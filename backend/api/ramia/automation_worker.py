@@ -45,7 +45,8 @@ def run_due_once(now:datetime|None=None)->int:
                 FROM automations a JOIN subscriptions s ON s.user_id=a.user_id
                 WHERE a.status='ACTIVE' AND a.is_running=0 AND a.next_run IS NOT NULL
                 AND a.next_run<=? AND s.plan IN ('ULTRA','AGENT') AND s.status='ACTIVE'
-                ORDER BY a.next_run LIMIT 1""",(stamp,)).fetchone()
+                AND (s.current_period_end IS NULL OR s.current_period_end>?)
+                ORDER BY a.next_run LIMIT 1""",(stamp,stamp)).fetchone()
             if not row: break
             run_id=str(uuid.uuid4()); started=current.isoformat()
             changed=db.execute("UPDATE automations SET is_running=1 WHERE id=? AND is_running=0 AND status='ACTIVE'",(row["id"],))
