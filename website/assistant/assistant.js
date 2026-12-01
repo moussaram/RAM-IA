@@ -15,7 +15,7 @@
   function jsonBody(value){return {method:'POST',body:JSON.stringify(value)};}
   function rows(data){return Array.isArray(data)?data:(Array.isArray(data.items)?data.items:[]);}
   function bubble(who,text){const el=document.createElement('article');el.className='bubble '+(who==='TOI'?'user':'assistant');const label=document.createElement('span');label.className='speaker';label.textContent=who;el.append(label,document.createTextNode(escText(text)));return el;}
-  function speakAnswer(text){if(!voiceEnabled||!('speechSynthesis' in window))return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='fr-FR';window.speechSynthesis.speak(utterance);}
+  function speakAnswer(text,visual){if(!voiceEnabled||!('speechSynthesis' in window)){visual.classList.remove('speaking');return;}window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='fr-FR';utterance.onend=()=>visual.classList.remove('speaking');utterance.onerror=()=>visual.classList.remove('speaking');window.speechSynthesis.speak(utterance);}
   let voiceEnabled=false;
   async function login(email,password){const tokens=await request('/auth/login',jsonBody({email,password}),false);access=tokens.access_token;refresh=tokens.refresh_token;sessionStorage.setItem('ramia_access_token',access);sessionStorage.setItem('ramia_refresh_token',refresh);await showApp();}
   loginForm.addEventListener('submit',async e=>{e.preventDefault();loginStatus.className='status';loginStatus.textContent='Connexion…';try{await login(loginForm.elements.email.value.trim(),loginForm.elements.password.value);loginStatus.textContent='';}catch(err){loginStatus.textContent=err.message;loginStatus.className='status error';}});
@@ -47,17 +47,17 @@
         sessionStorage.setItem('ramia_voice_consent','yes');
       }
       const engine=new Recognition();recognition=engine;activeRecognition=engine;engine.lang='fr-FR';engine.interimResults=false;engine.maxAlternatives=1;
-      engine.onstart=()=>{voiceButton.textContent='Arrêter';setStatus('Je t’écoute…');};
+      engine.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute…');};
       engine.onresult=event=>{const transcript=event.results?.[0]?.[0]?.transcript?.trim();if(transcript){input.value=transcript;form.requestSubmit();}};
-      engine.onerror=event=>{setStatus(event.error==='not-allowed'?'Accès au microphone refusé. Autorise-le dans le navigateur.':'La dictée vocale a échoué. Réessaie ou utilise le texte.',true);};
-      engine.onend=()=>{recognition=null;if(activeRecognition===engine)activeRecognition=null;voiceButton.textContent='Parler';};
+      engine.onerror=event=>{visual.classList.remove('listening');setStatus(event.error==='not-allowed'?'Accès au microphone refusé. Autorise-le dans le navigateur.':'La dictée vocale a échoué. Réessaie ou utilise le texte.',true);};
+      engine.onend=()=>{recognition=null;if(activeRecognition===engine)activeRecognition=null;visual.classList.remove('listening');voiceButton.textContent='Parler';};
       try{engine.start();}catch(error){recognition=null;voiceButton.textContent='Parler';setStatus('Impossible de démarrer le microphone.',true);}
     });
     voiceToggle.addEventListener('click',()=>{
       voiceEnabled=!voiceEnabled;
       voiceToggle.textContent=voiceEnabled?'Voix RAM : activée':'Voix RAM : désactivée';
       voiceToggle.setAttribute('aria-pressed',String(voiceEnabled));
-      if(!voiceEnabled&&'speechSynthesis' in window)window.speechSynthesis.cancel();
+      if(!voiceEnabled&&'speechSynthesis' in window){window.speechSynthesis.cancel();visual.classList.remove('speaking');}
       if(voiceEnabled&&!('speechSynthesis' in window)){voiceEnabled=false;voiceToggle.textContent='Voix RAM : indisponible';voiceToggle.setAttribute('aria-pressed','false');}
     });
     form.append(input,voiceButton,voiceToggle,send);
@@ -69,10 +69,10 @@
       if(selected){conversationLabel.textContent=selected.title||'Conversation RAM IA';const detail=await request(`/conversations/${encodeURIComponent(selected.id)}`);for(const msg of (detail.messages||[]))messages.append(bubble(msg.role==='user'?'TOI':'RAM',msg.content));}
       if(!messages.childElementCount)messages.append(bubble('RAM','Bonjour. Je suis RAM IA. Que puis-je préparer pour toi ?'));
     }catch(e){messages.append(bubble('RAM · ERREUR',e.message));}
-    form.addEventListener('submit',async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;input.value='';messages.append(bubble('TOI',text));messages.append(bubble('RAM','RAM réfléchit…'));messages.scrollTop=messages.scrollHeight;send.disabled=true;try{
+    form.addEventListener('submit',async e=>{e.preventDefault();const text=input.value.trim();if(!text)return;input.value='';visual.classList.remove('listening','speaking');visual.classList.add('thinking');messages.append(bubble('TOI',text));messages.append(bubble('RAM','RAM réfléchit…'));messages.scrollTop=messages.scrollHeight;send.disabled=true;try{
       if(!activeConversationId){const created=await request('/conversations',jsonBody({title:'RAM IA'}));activeConversationId=created.id;sessionStorage.setItem('ramia_active_conversation_id',activeConversationId);}
-      const answer=await request('/agent/turn',jsonBody({content:text,conversation_id:activeConversationId}));activeConversationId=answer.conversation_id||activeConversationId;sessionStorage.setItem('ramia_active_conversation_id',activeConversationId);messages.lastChild.remove();messages.append(bubble('RAM',answer.content||'Réponse vide.'));speakAnswer(answer.content||'');if(answer.usage){quota.textContent=`${answer.usage.plan} · ${answer.usage.used}/${answer.usage.limit}`;}for(const action of (answer.actions||[]))appendWebAction(messages,action,text);messages.scrollTop=messages.scrollHeight;
-    }catch(err){messages.lastChild.remove();messages.append(bubble('RAM · ERREUR',err.message));}finally{send.disabled=false;input.focus();}});
+      const answer=await request('/agent/turn',jsonBody({content:text,conversation_id:activeConversationId}));activeConversationId=answer.conversation_id||activeConversationId;sessionStorage.setItem('ramia_active_conversation_id',activeConversationId);messages.lastChild.remove();messages.append(bubble('RAM',answer.content||'Réponse vide.'));visual.classList.remove('thinking');if(voiceEnabled)visual.classList.add('speaking');speakAnswer(answer.content||'',visual);if(answer.usage){quota.textContent=`${answer.usage.plan} · ${answer.usage.used}/${answer.usage.limit}`;}for(const action of (answer.actions||[]))appendWebAction(messages,action,text);messages.scrollTop=messages.scrollHeight;
+    }catch(err){visual.classList.remove('thinking','speaking');messages.lastChild.remove();messages.append(bubble('RAM · ERREUR',err.message));}finally{send.disabled=false;input.focus();}});
     toolbar.append(conversationLabel,newChat);shell.append(toolbar,messages,form);content.append(shell);
     try{const usage=await request('/usage');quota.textContent=`${usage.plan||'—'} · ${usage.used??'—'}/${usage.limit??'—'}`;}catch{}
   }
