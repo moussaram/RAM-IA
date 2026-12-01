@@ -6,3 +6,22 @@
 
 
 .oauth-divider{display:flex;align-items:center;gap:12px;margin:20px 0 14px;color:#839188;font-size:11px}.oauth-divider:before,.oauth-divider:after{content:"";height:1px;flex:1;background:#e4eee7}.oauth-options{display:grid;grid-template-columns:1fr;gap:9px}.oauth-button{min-height:43px;display:flex;align-items:center;justify-content:center;gap:11px;padding:9px 14px;border:1px solid #d8e4dc;border-radius:8px;background:#fff;color:#1c2b22;text-decoration:none;font-size:12px;font-weight:700;transition:background .18s,border-color .18s,transform .18s}.oauth-button:hover{background:#f5faf6;border-color:#9cc9ad;transform:translateY(-1px)}.oauth-button span{width:20px;height:20px;display:grid;place-items:center;font-size:16px;font-weight:800}.oauth-button.google span{color:#4285f4}.oauth-button.github{background:#171b20;color:#fff;border-color:#171b20}.oauth-button.github:hover{background:#2b3037}.oauth-button.apple{background:#050505;color:#fff;border-color:#050505}.oauth-button.apple:hover{background:#252525}.auth-card .oauth-divider+.oauth-options{margin-bottom:18px}
+
+/* Feature page: capability cards and transparent availability states */
+.feature-intro{max-width:780px;margin:0 auto 28px;text-align:center}
+.feature-intro .eyebrow{display:inline-block;color:#078746;font-size:10px;font-weight:800;letter-spacing:.8px}
+.feature-intro h2{font-size:clamp(24px,3vw,34px);color:#0a3822;margin:9px 0}
+.feature-intro p{font-size:13px;line-height:1.7;color:#607168;margin:0}
+.feature-grid{align-items:stretch}
+.feature-grid article{display:flex;flex-direction:column;min-height:245px}
+.feature-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.feature-status{display:inline-flex;align-items:center;border-radius:30px;padding:5px 9px;font-size:9px;font-weight:700;line-height:1.25;background:#eef3ef;color:#53645a}
+.feature-status.is-live{background:#e8f8ee;color:#087742}
+.feature-status.is-limited{background:#fff7e7;color:#896019}
+.feature-status.is-progress{background:#eef3ff;color:#405d9a}
+.feature-grid article h2{margin-top:15px}
+.feature-grid article p{flex:1}
+.feature-note{margin-top:26px;padding:18px 20px;border:1px solid #dcefe5;border-left:4px solid #0a9a4e;border-radius:9px;background:#f7fcf9}
+.feature-note strong{display:block;color:#0a3822;font-size:13px;margin-bottom:5px}
+.feature-note p{margin:0;color:#596960;font-size:12px;line-height:1.65}
+@media(max-width:760px){.feature-intro{text-align:left;margin-bottom:20px}.feature-grid article{min-height:0}.feature-status{font-size:8px}}
