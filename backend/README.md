@@ -45,7 +45,7 @@ Configurer `RAMIA_API_PUBLIC_URL` avec l’origine HTTPS du backend et `RAMIA_WE
 
 ## Routes livrées
 
-- Authentification : `GET /auth/oauth/{google|github|apple}` et callbacks, `POST /auth/oauth/exchange`, `POST /auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
+- Authentification : `GET /auth/oauth/google`, `/auth/oauth/github`, `/auth/oauth/apple` et leurs callbacks, `POST /auth/oauth/exchange`, `POST /auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
 - Conversations : `POST/GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/messages` (historique récent inclus dans chaque appel au cerveau)
 - Voix : `POST /voice/transcribe` (WAV multipart, session authentifiée) et `POST /voice/speech` (MP3, session authentifiée)
 - Usage/plan : `GET /usage`, `GET /subscription`
