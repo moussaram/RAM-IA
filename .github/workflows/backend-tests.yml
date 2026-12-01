@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "website/**"
       - "render.yaml"
       - ".github/workflows/backend-tests.yml"
 
