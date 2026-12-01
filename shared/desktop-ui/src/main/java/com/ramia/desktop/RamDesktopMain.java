@@ -53,12 +53,21 @@ public final class RamDesktopMain {
         JTextField email=new JTextField(28);p.add(labeled("Adresse email",email),c);c.gridy++;
         JPasswordField password=new JPasswordField(28);p.add(labeled("Mot de passe",password),c);c.gridy++;
         JTextField name=new JTextField(28),username=new JTextField(28),code=new JTextField(28);JLabel message=new JLabel(" ");message.setForeground(CYAN);
-        JButton login=button("Se connecter"),register=button("Créer un compte"),verify=button("Vérifier l’email"),resend=button("Renvoyer le code");
-        JPanel actions=new JPanel(new FlowLayout());actions.setOpaque(false);for(JButton b:List.of(login,register,verify,resend))actions.add(b);p.add(actions,c);c.gridy++;p.add(labeled("Nom (inscription)",name),c);c.gridy++;p.add(labeled("Nom d’utilisateur",username),c);c.gridy++;p.add(labeled("Code email",code),c);c.gridy++;p.add(message,c);
+        JButton login=button("Se connecter"),register=button("Créer un compte"),verify=button("Vérifier l’email"),resend=button("Renvoyer le code"),forgot=button("Mot de passe oublié");
+        JPanel actions=new JPanel(new FlowLayout());actions.setOpaque(false);for(JButton b:List.of(login,register,verify,resend,forgot))actions.add(b);p.add(actions,c);c.gridy++;p.add(labeled("Nom (inscription)",name),c);c.gridy++;p.add(labeled("Nom d’utilisateur",username),c);c.gridy++;p.add(labeled("Code email",code),c);c.gridy++;p.add(message,c);
         login.addActionListener(e->run(message,()->{api.setBase(base.getText());api.login(email.getText().trim(),new String(password.getPassword()));return "Connexion réussie. La session restera en mémoire jusqu’à la fermeture de l’application.";},this::enter));
         register.addActionListener(e->run(message,()->{api.setBase(base.getText());api.register(name.getText().trim(),username.getText().trim(),email.getText().trim(),new String(password.getPassword()));return "Compte créé. Saisis le code envoyé par email.";}));
         verify.addActionListener(e->run(message,()->{api.setBase(base.getText());api.verify(email.getText().trim(),code.getText().trim());return "Email vérifié. Connecte-toi pour continuer.";}));
         resend.addActionListener(e->run(message,()->{api.setBase(base.getText());api.resend(email.getText().trim());return "Si le compte attend une vérification, un nouveau code a été envoyé.";}));
+        forgot.addActionListener(e->{
+            String target=email.getText().trim();if(target.isEmpty()){message.setText("Saisis d’abord l’adresse email du compte.");return;}
+            run(message,()->{api.setBase(base.getText());api.forgotPassword(target);return "Si un compte vérifié correspond à cette adresse et si l’e-mail est disponible, un code a été envoyé.";},()->{
+                JTextField resetCode=new JTextField(12);JPasswordField newPassword=new JPasswordField(20);JPanel recovery=new JPanel(new GridLayout(0,1,6,6));recovery.add(labeled("Code reçu par email",resetCode));recovery.add(labeled("Nouveau mot de passe (12 caractères minimum)",newPassword));
+                if(JOptionPane.showConfirmDialog(frame,recovery,"Réinitialiser le mot de passe",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)==JOptionPane.OK_OPTION)
+                    run(message,()->{api.resetPassword(target,resetCode.getText().trim(),new String(newPassword.getPassword()));password.setText("");return "Mot de passe modifié. Connecte-toi avec le nouveau mot de passe.";});
+            });
+        });
+
         frame.setContentPane(p);frame.revalidate();frame.repaint();
     }
     private JPanel labeled(String label,JComponent field){JPanel p=new JPanel(new BorderLayout(4,4));p.setOpaque(false);JLabel l=new JLabel(label);l.setForeground(MUTED);field.setBackground(PANEL);field.setForeground(GREEN);if(field instanceof javax.swing.text.JTextComponent t)t.setCaretColor(CYAN);p.add(l,BorderLayout.NORTH);p.add(field,BorderLayout.CENTER);return p;}
