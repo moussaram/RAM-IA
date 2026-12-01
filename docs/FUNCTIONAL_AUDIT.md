@@ -29,7 +29,7 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 |---|---|---|---|---|
 | UI-001 | Corrigé source | Windows, macOS, Linux | La navigation desktop n’affichait auparavant qu’un message de statut. | Vues de consultation Historique, Tâches, Automatisations, Profil et Abonnement ajoutées ; écrans Mémoires (ajout/modification/suppression), Vision (avec consentement), Web Agent et Paramètres ajoutés. Validation d’exécution différée. |
 | VOICE-001 | Corrigé source partiel | Web | L’interface Web ne proposait que le texte. | Ajout d’une dictée via Web Speech API, d’une demande de consentement au microphone et d’une lecture vocale activable. Le navigateur doit prendre en charge SpeechRecognition pour la dictée ; le mode texte reste disponible. Validation navigateur différée. |
-| VOICE-002 | Haute | Windows, macOS, Linux | Le client desktop partagé ne présente actuellement aucun contrôle de capture micro ou de lecture vocale. | Définir une interface vocale desktop portable et un adaptateur audio ; ne pas prétendre à la parité tant qu’elle n’est pas testée sur les trois OS. |
+| VOICE-002 | Corrigé source partiel | Windows, macOS, Linux | Le client desktop ne proposait pas de capture micro ni de lecture vocale. | Ajout Java Sound, WAV vers l’API de transcription et TTS local via System.Speech/say/espeak ; validation matérielle et compilation encore différées. |
 | ACTION-001 | Revue requise | Windows, macOS, Linux | Le client journalise les ouvertures et transferts vers des applications/systèmes comme `REDIRECTED`. Ce statut peut être plus honnête qu’un succès vérifié lorsque le client ne peut pas observer l’action finale. | Conserver ce statut pour les transferts non vérifiables ; vérifier séparément les actions réellement exécutées localement et les échecs. |
 | UI-002 | Moyenne | Android, Web, desktop | Certaines pages existent côté API mais leur couverture d’interface diffère entre clients. La présence d’une route ou d’un bouton n’est pas une preuve de fonctionnalité complète. | Construire une matrice page × opération × plateforme, puis tester chaque parcours réel. |
 
@@ -57,25 +57,25 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 
 ## Statut de validation
 
-Les corrections FIX-001 et FIX-002 sont des modifications de code, pas des validations de build. Aucun statut « fonctionne sur appareil » ou « fonctionne sur tous les OS » ne sera attribué avant les essais réels correspondants.
+Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une validation de build ou de fonctionnement matériel. Aucun statut « fonctionne sur appareil » ou « fonctionne sur tous les OS » ne sera attribué avant les essais réels correspondants.
 
 
 ## Vérifications effectuées sans compilation de plateforme
 
-- Commit audité : `177885e2d16ab2cc674693030cb43ddd74d85b6a`.
-- Tests backend : **38 réussis**, 1 avertissement de dépréciation Starlette/httpx. Aucun échec.
+- Commit audité : `bf00ff8c4129deec0981da73fc06474c88d42f85`.
+- Tests backend : **40 réussis**, 1 avertissement de dépréciation Starlette/httpx. Aucun échec.
 - Vérification syntaxique JavaScript Web : **réussie** avec `node --check`.
 - Jobs Android, Windows, macOS et Linux : **ignorés volontairement** tant que `RAMIA_PLATFORM_BUILDS_ENABLED` n’est pas activé.
 - Les deux anciens bloqueurs de compilation (métadonnées Kotlin et syntaxe Java) ont reçu une correction source, mais ils ne sont pas encore déclarés résolus par compilation.
 - Les nouveaux parcours Android/desktop (Compose, Java Swing, WorkManager, permissions, audio, actions système) nécessitent encore une vérification sur leurs plateformes réelles.
 
+## Corrections source supplémentaires
+
+| ID | Priorité | Plateformes | Correction et portée | État |
+|---|---|---|---|---|
 | FIX-014 | Haute fonctionnalité | Windows, macOS, Linux | Les clients desktop n’avaient pas de dictée ni de lecture vocale. Ajout d’une capture microphone explicite, d’un WAV PCM transmis à l’API de transcription et d’une lecture locale via System.Speech, say ou espeak/speech-dispatcher. | Code ajouté ; compatibilité micro/voix à vérifier sur chaque OS réel. |
 | FIX-015 | Haute fonctionnalité | Desktop | Les tours desktop n’envoyaient pas `conversation_id` au backend ; chaque message risquait donc de créer une conversation séparée. Le client transmet maintenant l’identifiant, préserve le transcript lors de la navigation et permet de démarrer/reprendre une conversation. | Correction source appliquée ; validation UI desktop différée à la compilation et au test réel. |
-
 | FIX-016 | Haute expérience utilisateur | Android, Windows, macOS, Linux, Web | L’écran principal n’avait pas une composition visuelle cohérente. Le grand orbe bleu électrique, l’anneau cyan, le cœur bleu-noir lumineux, l’onde animée et le message d’accueil sont maintenant reproduits dans JarvisOrb Android, le composant Swing partagé et le Web ; les états écoute/réflexion/parole animent l’orbe lorsque disponibles. | Sources harmonisées ; captures comparatives et validation visuelle sur appareils réels encore nécessaires. |
-
 | FIX-017 | Haute sécurité | Windows, macOS, Linux | Le validateur desktop annonçait accepter uniquement des URL HTTPS publiques, mais ne rejetait pas les hôtes localhost, les IP privées ou les plages réservées. La résolution DNS et les plages locales/réservées sont maintenant contrôlées avant ouverture. | Correction source appliquée ; le risque de rebinding DNS entre vérification et ouverture reste à réduire au niveau réseau. |
-
 | FIX-018 | Haute sécurité | Android | L’action web.open/social.comment.prepare acceptait auparavant toute URL HTTPS avec hôte, y compris une adresse locale ou privée. Le client vérifie maintenant le DNS et refuse les plages privées, locales et réservées avant d’ouvrir le lien. | Correction source appliquée ; risque de rebinding DNS résiduel à traiter au niveau réseau. |
-
 | FIX-019 | Haute fonctionnalité / sécurité | API, Android, desktop, Web | Aucun parcours complet de réinitialisation de mot de passe n’était disponible. Ajout de codes email à usage unique, hachés et expirant après 15 minutes, limitation des demandes, réponse anti-énumération et révocation de toutes les sessions après changement. Formulaires ajoutés sur Web, Android et desktop. | Tests backend ajoutés ; vérifier SMTP et les trois parcours clients sur appareils réels. |
