@@ -1,4 +1,4 @@
-"""MCP Streamable HTTP JSON-RPC client with explicit tool allowlisting."""
+"""Stateless MCP JSON-RPC HTTP adapter with explicit tool allowlisting."""
 from __future__ import annotations
 import json, urllib.error, urllib.request, uuid
 from .config import settings
