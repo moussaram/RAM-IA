@@ -1,5 +1,5 @@
 """RAM IA REST API, including server-verified SasPay subscriptions."""
-import asyncio, base64, binascii, hashlib, hmac, json, secrets, time, uuid
+import asyncio, base64, binascii, hashlib, hmac, json, logging, secrets, time, uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,6 +20,7 @@ from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, lis
 import subprocess
 
 
+logger=logging.getLogger("ramia.api")
 auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvider(); browser_agent=BrowserAgent(ai); saspay=SasPayClient()
 
 @asynccontextmanager
@@ -156,6 +157,7 @@ def forgot_password(x:PasswordResetRequestIn):
     except Exception:
         sent=False
     if not sent:
+        logger.warning("Password reset email delivery failed; invalidating the unsent reset code")
         with connect() as db:
             db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",(int(time.time()),account['id']))
     return {"status":"if_account_exists_email_sent"}
