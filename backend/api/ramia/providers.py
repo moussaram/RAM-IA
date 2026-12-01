@@ -8,6 +8,8 @@ import urllib.request
 from .config import settings
 from . import agent_tools
 
+MAX_PROVIDER_RESPONSE_BYTES = 16 * 1024 * 1024
+
 
 class AIProvider:
     def _request(self, endpoint: str, payload: dict, *, binary: bool = False):
@@ -21,7 +23,9 @@ class AIProvider:
         )
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
-                data = response.read()
+                data = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
+            if len(data) > MAX_PROVIDER_RESPONSE_BYTES:
+                raise ValueError("OPENAI_RESPONSE_TOO_LARGE")
             return data if binary else json.loads(data)
         except urllib.error.HTTPError as exc:
             raise ValueError(f"OPENAI_HTTP_{exc.code}") from exc
