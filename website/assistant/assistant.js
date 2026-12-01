@@ -10,7 +10,7 @@
     if(response.status===401&&refresh&&retry){const r=await fetch(apiBase+'/auth/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:refresh})}).catch(()=>null);const renewed=r&&await r.json().catch(()=>({}));if(!r?.ok||!renewed?.access_token){clearSession();throw Error('Session expirée. Reconnecte-toi.');}access=renewed.access_token;refresh=renewed.refresh_token;sessionStorage.setItem('ramia_access_token',access);sessionStorage.setItem('ramia_refresh_token',refresh);return request(path,opts,false);}
     const raw=await response.text();let data={};if(raw)try{data=JSON.parse(raw)}catch{data={detail:raw};}if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'La demande RAM IA a échoué.');return data;
   }
-  function clearSession(){access='';refresh='';activeConversationId='';sessionStorage.removeItem('ramia_access_token');sessionStorage.removeItem('ramia_refresh_token');sessionStorage.removeItem('ramia_active_conversation_id');loginView.hidden=false;appView.hidden=true;}
+  function clearSession(){if(activeRecognition){activeRecognition.stop();activeRecognition=null;}if('speechSynthesis' in window)window.speechSynthesis.cancel();access='';refresh='';activeConversationId='';activePage='';sessionStorage.removeItem('ramia_access_token');sessionStorage.removeItem('ramia_refresh_token');sessionStorage.removeItem('ramia_active_conversation_id');loginView.hidden=false;appView.hidden=true;}
   function setStatus(text,error=false){status.textContent=text||'';status.className='status'+(error?' error':'');}
   function jsonBody(value){return {method:'POST',body:JSON.stringify(value)};}
   function rows(data){return Array.isArray(data)?data:(Array.isArray(data.items)?data.items:[]);}
