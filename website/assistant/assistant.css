@@ -21,3 +21,5 @@
 @keyframes jarvis-wave{0%,100%{transform:scaleY(.72);opacity:.45}50%{transform:scaleY(1.2);opacity:.98}}
 @media(max-width:760px){.jarvis-visual{min-height:320px;padding:8px 0 18px;gap:14px}.jarvis-orb{width:min(72vw,270px)}.jarvis-core{padding:10px}.jarvis-wave{max-height:62px;margin-bottom:7px}.jarvis-core p{font-size:12px;max-width:180px}.jarvis-caption{font-size:9px;letter-spacing:1.5px}}
 @media(prefers-reduced-motion:reduce){.jarvis-orb,.jarvis-wave path{animation:none}}
+
+.url-preview{display:block;max-width:100%;margin:8px 0 12px;padding:8px 10px;border:1px solid rgba(22,232,255,.24);border-radius:8px;color:#8deeff;background:rgba(0,20,40,.72);font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;user-select:text}
