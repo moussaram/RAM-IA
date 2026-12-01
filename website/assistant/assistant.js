@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const returnPaymentId=new URLSearchParams(window.location.search).get('payment_id');
+  if(returnPaymentId&&/^[0-9a-f-]{36}$/i.test(returnPaymentId))sessionStorage.setItem('ramia_pending_payment_id',returnPaymentId);
+
   const apiBase=(window.RAMIA_SITE_CONFIG?.apiBaseUrl||'/api').replace(/\/$/,'');
   const loginView=document.querySelector('#login-view'),appView=document.querySelector('#app-view'),loginForm=document.querySelector('#login-form');
   const forgotToggle=document.querySelector('#forgot-password-toggle'),forgotForm=document.querySelector('#forgot-password-form'),resetForm=document.querySelector('#reset-password-form');
