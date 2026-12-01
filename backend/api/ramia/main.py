@@ -631,13 +631,28 @@ async def mcp_tools(u=Depends(pro)):
         from .config import settings as runtime_settings
         tools=await asyncio.to_thread(list_tools)
         allowed=set(runtime_settings.mcp_allowed_tools)
-        return {"tools":[{**tool,"allowed":tool["name"] in allowed} for tool in tools]}
+        with connect() as db:
+            enabled={row["tool_name"] for row in db.execute("SELECT tool_name FROM user_mcp_tools WHERE user_id=?",(u["id"],))}
+        return {"tools":[{**tool,"allowed":tool["name"] in allowed,"enabled_for_account":tool["name"] in enabled} for tool in tools]}
     except Exception as error:
         raise HTTPException(503,str(error))
+
+@app.put('/connectors/mcp/consent')
+def mcp_consent(x:McpEnableIn,u=Depends(pro)):
+    allowed=set(settings.mcp_allowed_tools)
+    if any(name not in allowed for name in x.tools): raise HTTPException(403,"Un ou plusieurs outils ne sont pas autorisés par la configuration serveur.")
+    with connect() as db:
+        db.execute("DELETE FROM user_mcp_tools WHERE user_id=?",(u["id"],))
+        for name in set(x.tools):
+            db.execute("INSERT INTO user_mcp_tools(user_id,tool_name,enabled_at) VALUES(?,?,?)",(u["id"],name,now()))
+    return {"enabled_tools":sorted(set(x.tools))}
 
 @app.post('/connectors/mcp/call')
 async def mcp_call(x:McpCallIn,u=Depends(pro)):
     if not x.confirmed: raise HTTPException(400,"Confirmation explicite requise avant l’appel d’un outil MCP.")
+    with connect() as db:
+        enabled=db.execute("SELECT 1 FROM user_mcp_tools WHERE user_id=? AND tool_name=?",(u["id"],x.name)).fetchone()
+    if not enabled: raise HTTPException(403,"Active d’abord cet outil MCP pour ton compte.")
     try:
         from .mcp_gateway import call_tool
         result=await asyncio.to_thread(call_tool,x.name,x.arguments)
