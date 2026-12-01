@@ -24,6 +24,8 @@ final class DesktopApi {
         accessToken=string(result.get("access_token")); refreshToken=string(result.get("refresh_token")); return result;
     }
     Map<String,Object> register(String name,String username,String email,String password) throws Exception { return call("POST","/auth/register",map("name",name,"username",username,"email",email,"password",password),false,false); }
+    Map<String,Object> forgotPassword(String email) throws Exception { return call("POST","/auth/forgot-password",map("email",email),false,false); }
+    Map<String,Object> resetPassword(String email,String code,String newPassword) throws Exception { return call("POST","/auth/reset-password",map("email",email,"code",code,"new_password",newPassword),false,false); }
     Map<String,Object> verify(String email,String code) throws Exception { return call("POST","/auth/verify-email",map("email",email,"code",code),false,false); }
     Map<String,Object> resend(String email) throws Exception { return call("POST","/auth/resend-verification",map("email",email),false,false); }
     Map<String,Object> me() throws Exception { return call("GET","/me",null,true,true); }
