@@ -8,8 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Playwright's Node driver requires libatomic at startup.
-RUN apt-get update \\\n    && apt-get install -y --no-install-recommends libatomic1 \\\n    && rm -rf /var/lib/apt/lists/*
-
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 # The Render build context is the repository root.
 COPY backend/pyproject.toml backend/README.md ./
 COPY backend/api/ramia ./api/ramia
