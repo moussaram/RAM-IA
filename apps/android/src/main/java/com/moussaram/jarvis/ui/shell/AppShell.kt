@@ -49,6 +49,8 @@ fun AppShell(viewModel: RamViewModel) {
             MenuRoutes.SETTINGS -> moreIntent("Paramètres")
             MenuRoutes.MEMORIES -> moreIntent("Mémoires")
             MenuRoutes.TASKS -> moreIntent("Tâches")
+            MenuRoutes.AUTOMATIONS -> moreIntent("Automatisations")
+            MenuRoutes.NOTIFICATIONS -> moreIntent("Notifications")
             MenuRoutes.VISION -> moreIntent("Vision")
             else -> null
         } ?: return
