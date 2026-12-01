@@ -158,7 +158,7 @@ public final class RamDesktopMain {
                 }catch(Exception e){list.removeAll();JLabel failed=new JLabel(error(e));failed.setForeground(new Color(255,189,112));list.add(failed);list.revalidate();}}
             }.execute();};
         add.addActionListener(e->{String text=value.getText().trim();if(text.isEmpty())return;add.setEnabled(false);new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.addMemory(text);}protected void done(){add.setEnabled(true);try{get();value.setText("");reload[0].run();}catch(Exception ex){status.setText(error(ex));}}}.execute();});
-        reload.run();
+        reload[0].run();
     }
     private void showVisionPage(){
         JPanel page=pagePanel("Vision");JPanel controls=new JPanel(new BorderLayout(8,8));controls.setOpaque(false);JTextField question=new JTextField("Analyse cette image et décris ce qui est visible.");JButton choose=button("Choisir une image et analyser");JLabel selected=new JLabel("Aucune image sélectionnée.");selected.setForeground(MUTED);controls.add(question,BorderLayout.NORTH);controls.add(selected,BorderLayout.CENTER);controls.add(choose,BorderLayout.SOUTH);JTextArea result=new JTextArea();result.setEditable(false);result.setLineWrap(true);result.setWrapStyleWord(true);result.setBackground(BG);result.setForeground(GREEN);JPanel body=new JPanel(new BorderLayout(8,8));body.setOpaque(false);body.add(controls,BorderLayout.NORTH);body.add(new JScrollPane(result),BorderLayout.CENTER);page.add(body,BorderLayout.CENTER);
