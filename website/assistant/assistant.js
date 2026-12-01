@@ -169,7 +169,7 @@
     let pendingId=sessionStorage.getItem('ramia_pending_payment_id')||'';
     try{const pending=await request('/subscription/payments/pending');if(pending.id){pendingId=pending.id;sessionStorage.setItem('ramia_pending_payment_id',pendingId);}else{pendingId='';sessionStorage.removeItem('ramia_pending_payment_id');}}catch(error){}
     function showResult(result){
-      paymentStatus.textContent='Paiement '+result.id+' · état : '+result.status+(result.retry_required?' · relance nécessaire':'');
+      paymentStatus.textContent='Paiement '+result.id+' · état : '+result.status+(result.retry_required?' · relance nécessaire : saisis à nouveau les mêmes informations':'');
       checkoutLink.hidden=!result.checkout_url;checkoutLink.href=result.checkout_url||'#';checkoutLink.textContent=result.checkout_url?'Ouvrir la page sécurisée SasPay':'';
       if(result.status==='SUCCESS'){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;submit.textContent='Continuer vers le paiement';checkButton.hidden=true;paymentStatus.textContent='Paiement confirmé par SasPay. Ton abonnement PRO est actif.';request('/subscription').then(value=>{summary.textContent='Abonnement mis à jour\\n'+JSON.stringify(value,null,2);}).catch(()=>{});}
       else if(['FAILED','CANCELLED','EXPIRED'].includes(result.status)){sessionStorage.removeItem('ramia_pending_payment_id');pendingId='';submit.disabled=false;submit.textContent='Continuer vers le paiement';checkButton.hidden=true;paymentStatus.textContent='Paiement '+result.status.toLowerCase()+'. Tu peux créer une nouvelle demande.';}
