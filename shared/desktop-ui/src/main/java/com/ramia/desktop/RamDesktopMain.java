@@ -326,9 +326,42 @@ public final class RamDesktopMain {
         });
     }
     private void showSubscriptionPage(){
-        JPanel page=pagePanel("Abonnement");JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);page.add(details,BorderLayout.CENTER);
-        new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{Map<String,Object> subscription=api.subscription();Map<String,Object> usage=api.usage();return DesktopApi.map("subscription",subscription,"usage",usage);}
-            protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();
+        JPanel page=pagePanel("Abonnement");JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);details.setLineWrap(true);details.setWrapStyleWord(true);page.add(new JScrollPane(details),BorderLayout.CENTER);
+        JPanel checkout=new JPanel(new GridLayout(0,2,8,8));checkout.setOpaque(false);
+        JComboBox<String> method=new JComboBox<>(new String[]{"Mobile Money","Carte bancaire"});
+        JComboBox<String> country=new JComboBox<>(),network=new JComboBox<>();JTextField phone=new JTextField();JButton pay=button("Continuer vers le paiement"),verify=button("Vérifier le paiement"),open=button("Ouvrir SasPay");
+        JLabel paymentStatus=new JLabel(" ");String[] pendingId={""},checkoutUrl={""};List<Map<String,Object>> countries=new ArrayList<>();
+        checkout.add(labeled("Moyen de paiement",method));checkout.add(labeled("Téléphone de paiement",phone));checkout.add(labeled("Pays Mobile Money",country));checkout.add(labeled("Opérateur",network));
+        JPanel paymentButtons=new JPanel(new FlowLayout(FlowLayout.LEFT));paymentButtons.setOpaque(false);paymentButtons.add(pay);paymentButtons.add(verify);paymentButtons.add(open);
+        JPanel south=new JPanel(new BorderLayout(6,6));south.setOpaque(false);south.add(checkout,BorderLayout.NORTH);south.add(paymentButtons,BorderLayout.CENTER);south.add(paymentStatus,BorderLayout.SOUTH);page.add(south,BorderLayout.SOUTH);
+        Runnable updateNetworks=()->{network.removeAllItems();String selected=(String)country.getSelectedItem();if(selected==null)return;String code=selected.split(" — ")[0];for(Map<String,Object> item:countries)if(code.equals(Objects.toString(item.get("code"),"")))for(Object value:Json.arr(item.get("operators"))) {Map<String,Object> operator=Json.obj(value);network.addItem(Objects.toString(operator.get("code"),"")+" — "+Objects.toString(operator.get("name"),""));}};
+        Runnable updateMethod=()->{boolean mobile=method.getSelectedIndex()==0;country.setEnabled(mobile);network.setEnabled(mobile);};
+        country.addActionListener(e->updateNetworks.run());method.addActionListener(e->updateMethod.run());updateMethod();
+        java.util.function.Consumer<Map<String,Object>> renderPayment=result->{
+            pendingId[0]=Objects.toString(result.get("id"),pendingId[0]);checkoutUrl[0]=Objects.toString(result.get("checkout_url"),"");
+            String state=Objects.toString(result.get("status"),"UNKNOWN");boolean retry=Boolean.TRUE.equals(result.get("retry_required"));
+            paymentStatus.setText("Paiement "+(pendingId[0].isBlank()?"":pendingId[0])+" · "+state+(retry?" · relance disponible":""));
+            open.setEnabled(!checkoutUrl[0].isBlank());verify.setEnabled(!pendingId[0].isBlank());
+            if("SUCCESS".equals(state)||"FAILED".equals(state)||"CANCELLED".equals(state)||"EXPIRED".equals(state)){
+                pendingId[0]="";pay.setEnabled(true);pay.setText("Continuer vers le paiement");
+                if("SUCCESS".equals(state)){paymentStatus.setText("Paiement confirmé. Abonnement PRO mis à jour.");refreshUsage();new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return DesktopApi.map("subscription",api.subscription(),"usage",api.usage());}protected void done(){try{details.setText(Json.stringify(get()));}catch(Exception e){details.setText(error(e));}}}.execute();}
+            }else if("PENDING".equals(state)){pay.setEnabled(retry);pay.setText(retry?"Relancer la création":"Paiement en cours");}
+        };
+        pay.addActionListener(e->{
+            String phoneValue=phone.getText().trim();if(phoneValue.isBlank()){paymentStatus.setText("Saisis le numéro de téléphone utilisé pour le paiement.");return;}
+            boolean mobile=method.getSelectedIndex()==0;Map<String,Object> payload=DesktopApi.map("method",mobile?"momo":"card","phone",phoneValue);
+            if(mobile){String selectedCountry=(String)country.getSelectedItem(),selectedNetwork=(String)network.getSelectedItem();if(selectedCountry==null||selectedNetwork==null){paymentStatus.setText("Choisis un pays et un opérateur Mobile Money.");return;}payload.put("country_code",selectedCountry.split(" — ")[0]);payload.put("network",selectedNetwork.split(" — ")[0]);}
+            pay.setEnabled(false);paymentStatus.setText("Contact sécurisé avec SasPay…");
+            new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{
+                if(!pendingId[0].isBlank()){Map<String,Object> current=api.paymentStatus(pendingId[0]);String state=Objects.toString(current.get("status"),"");if("SUCCESS".equals(state)||"PENDING".equals(state)){if("PENDING".equals(state)&&Boolean.TRUE.equals(current.get("retry_required")))return api.retryPayment(pendingId[0],payload);return current;}}
+                return api.checkout(payload);
+            }protected void done(){pay.setEnabled(true);try{renderPayment.accept(get());}catch(Exception ex){paymentStatus.setText(error(ex));}}}.execute();
+        });
+        verify.addActionListener(e->{if(pendingId[0].isBlank())return;verify.setEnabled(false);new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{return api.paymentStatus(pendingId[0]);}protected void done(){verify.setEnabled(true);try{renderPayment.accept(get());}catch(Exception ex){paymentStatus.setText(error(ex));}}}.execute();});
+        open.setEnabled(false);verify.setEnabled(false);open.addActionListener(e->{try{if(!checkoutUrl[0].isBlank())paymentStatus.setText(systemActions.openUrl(checkoutUrl[0]));}catch(Exception ex){paymentStatus.setText(error(ex));}});
+        new SwingWorker<Map<String,Object>,Void>(){protected Map<String,Object> doInBackground()throws Exception{
+            Map<String,Object> summary=DesktopApi.map("subscription",api.subscription(),"usage",api.usage());Map<String,Object> options=api.paymentOptions();Map<String,Object> pending=api.pendingPayment();return DesktopApi.map("summary",summary,"options",options,"pending",pending);
+        }protected void done(){try{Map<String,Object> data=get();details.setText(Json.stringify(data.get("summary")));Map<String,Object> options=Json.obj(data.get("options"));for(Object value:Json.arr(options.get("countries")))countries.add(Json.obj(value));for(Map<String,Object> item:countries)country.addItem(Objects.toString(item.get("code"),"")+" — "+Objects.toString(item.get("name"),""));updateNetworks.run();Map<String,Object> pending=Json.obj(data.get("pending"));if(!Objects.toString(pending.get("id"),"").isBlank())renderPayment.accept(pending);else{paymentStatus.setText("PRO · Mobile Money ou carte bancaire via SasPay.");pay.setEnabled(true);}}catch(Exception ex){details.setText(error(ex));paymentStatus.setText(error(ex));}}}.execute();
     }
     private void loadDetailPage(String heading,java.util.concurrent.Callable<Map<String,Object>> fetch){
         JPanel page=pagePanel(heading);JTextArea details=new JTextArea("Chargement…");details.setEditable(false);details.setBackground(BG);details.setForeground(GREEN);page.add(new JScrollPane(details),BorderLayout.CENTER);
