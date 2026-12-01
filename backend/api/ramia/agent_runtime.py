@@ -1,0 +1,88 @@
+"""Persistent Agent Skills and a per-user workspace runtime for RAM IA."""
+from __future__ import annotations
+import os, re, subprocess
+from pathlib import Path
+from .db import connect
+
+SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+MAX_SKILL_BYTES = 48_000
+MAX_FILE_BYTES = 256_000
+WORKSPACE_ROOT = Path(os.getenv("RAMIA_WORKSPACE_ROOT", "/data/workspaces")).resolve()
+
+def _workspace(user_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f-]{36}", user_id):
+        raise ValueError("Identifiant utilisateur invalide")
+    root = (WORKSPACE_ROOT / user_id).resolve()
+    if root != WORKSPACE_ROOT and WORKSPACE_ROOT not in root.parents:
+        raise ValueError("Chemin de travail invalide")
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+def _safe_path(user_id: str, relative: str) -> Path:
+    if not relative or len(relative) > 500 or "\x00" in relative:
+        raise ValueError("Chemin invalide")
+    root = _workspace(user_id)
+    target = (root / relative).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError("Accès en dehors de l’espace de travail interdit")
+    return target
+
+def list_skills(user_id: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT name,description,content,source,created_at,updated_at FROM agent_skills WHERE user_id=? ORDER BY name", (user_id,)).fetchall()
+    return [{"name":r["name"],"description":r["description"],"content":r["content"],"source":r["source"],"created_at":r["created_at"],"updated_at":r["updated_at"]} for r in rows]
+
+def get_skill(user_id: str, name: str) -> dict | None:
+    with connect() as db:
+        row=db.execute("SELECT name,description,content,source,created_at,updated_at FROM agent_skills WHERE user_id=? AND name=?",(user_id,name)).fetchone()
+    return dict(row) if row else None
+
+def save_skill(user_id: str, name: str, description: str, content: str, source: str="user") -> dict:
+    name=name.strip().lower()
+    description=description.strip()
+    if not SKILL_NAME.fullmatch(name): raise ValueError("Nom de compétence invalide (2 à 63 caractères, minuscules, chiffres et tirets)")
+    if not description or len(description)>300: raise ValueError("Description requise (300 caractères maximum)")
+    if not content.strip() or len(content.encode("utf-8"))>MAX_SKILL_BYTES: raise ValueError("Contenu vide ou trop volumineux (48 Ko maximum)")
+    if source not in {"user","agent"}: raise ValueError("Source invalide")
+    from datetime import datetime, timezone
+    stamp=datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute("""INSERT INTO agent_skills(user_id,name,description,content,source,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,name) DO UPDATE SET description=excluded.description,content=excluded.content,source=excluded.source,updated_at=excluded.updated_at""",
+        (user_id,name,description,content,source,stamp,stamp))
+    return get_skill(user_id,name)
+
+def delete_skill(user_id: str, name: str) -> bool:
+    with connect() as db:
+        cur=db.execute("DELETE FROM agent_skills WHERE user_id=? AND name=?",(user_id,name))
+    return cur.rowcount>0
+
+def list_workspace(user_id: str, relative: str=".") -> list[dict]:
+    directory=_safe_path(user_id,relative)
+    if not directory.exists(): raise FileNotFoundError("Dossier introuvable")
+    if not directory.is_dir(): raise ValueError("Le chemin n’est pas un dossier")
+    return [{"name":p.name,"path":str(p.relative_to(_workspace(user_id))),"type":"directory" if p.is_dir() else "file","size":p.stat().st_size if p.is_file() else None} for p in sorted(directory.iterdir(),key=lambda x:(not x.is_dir(),x.name.lower())) if not p.is_symlink()]
+
+def read_workspace_file(user_id: str, relative: str) -> str:
+    path=_safe_path(user_id,relative)
+    if path.is_symlink() or not path.is_file(): raise FileNotFoundError("Fichier introuvable")
+    if path.stat().st_size>MAX_FILE_BYTES: raise ValueError("Fichier trop volumineux (256 Ko maximum)")
+    return path.read_text(encoding="utf-8")
+
+def write_workspace_file(user_id: str, relative: str, content: str) -> dict:
+    path=_safe_path(user_id,relative)
+    if path.is_symlink() or len(content.encode("utf-8"))>MAX_FILE_BYTES: raise ValueError("Fichier invalide ou trop volumineux (256 Ko maximum)")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(content,encoding="utf-8")
+    return {"path":str(path.relative_to(_workspace(user_id))),"bytes":path.stat().st_size}
+
+_READ_ONLY_COMMANDS={"pwd","ls","find","cat","grep","head","tail","wc","git"}
+def run_readonly_command(user_id: str, argv: list[str]) -> dict:
+    if not argv or len(argv)>12 or argv[0] not in _READ_ONLY_COMMANDS:
+        raise ValueError("Commande non autorisée. Outils disponibles : pwd, ls, find, cat, grep, head, tail, wc et git en lecture seule.")
+    if any(not isinstance(a,str) or len(a)>500 or a.startswith("-") and a in {"--exec","-exec","--delete","-delete","--output","-o"} for a in argv):
+        raise ValueError("Argument de commande interdit")
+    if argv[0]=="git" and (len(argv)<2 or argv[1] not in {"status","diff","log","show"}):
+        raise ValueError("Seules les commandes git status, diff, log et show sont autorisées")
+    result=subprocess.run(argv,cwd=_workspace(user_id),capture_output=True,text=True,timeout=10,check=False,env={"PATH":os.getenv("PATH","/usr/bin:/bin"),"LANG":"C.UTF-8"})
+    return {"exit_code":result.returncode,"stdout":result.stdout[:20_000],"stderr":result.stderr[:5_000]}
