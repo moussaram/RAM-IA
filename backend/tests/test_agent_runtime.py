@@ -116,6 +116,7 @@ def test_provider_executes_server_tools_across_multiple_responses(runtime_env, m
     assert result["content"] == "J’ai lu le fichier du workspace."
     assert len(payloads) == 2
     assert payloads[1]["previous_response_id"] == "response-1"
+    assert "Les mémoires" in payloads[1]["instructions"]
     tool_output=json.loads(payloads[1]["input"][0]["output"])
     assert tool_output["ok"] is True
     assert "assistant Jarvis" in tool_output["result"]["content"]
