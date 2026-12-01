@@ -79,6 +79,7 @@ final class DesktopApi {
     }
     Map<String,Object> analyzeVision(String imageBase64,String mimeType,String question) throws Exception { return call("POST","/vision/analyze",map("consent",true,"image_base64",imageBase64,"mime_type",mimeType,"question",question),true,true); }
     Map<String,Object> browserMission(String mission) throws Exception { return call("POST","/agent/browser/mission",map("mission",mission),true,true); }
+    Map<String,Object> validatePublicUrl(String url) throws Exception { return call("POST","/agent/url/validate",map("url",url),true,true); }
     Map<String,Object> confirmBrowser(String id,boolean yes) throws Exception { return call("POST","/agent/browser/"+enc(id)+"/confirm",map("approved",yes),true,true); }
     Map<String,Object> logout() throws Exception { try { return call("POST","/auth/logout",Map.of(),true,false); } finally { clearSession(); } }
     private Map<String,Object> call(String method,String path,Map<String,Object> body,boolean auth,boolean retry) throws Exception {
