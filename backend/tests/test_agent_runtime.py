@@ -79,3 +79,30 @@ def test_memory_fts_recalls_only_the_users_other_sessions(runtime_env):
     assert "retrouvé sans équipage" in context
     assert "Donnée d'un autre compte" not in context
     assert "question actuelle" not in context
+
+
+def test_provider_executes_server_tools_across_multiple_responses(runtime_env, monkeypatch):
+    import asyncio
+    import json
+    from ramia.providers import AIProvider
+    uid="11111111-1111-4111-8111-111111111111"
+    runtime.write_workspace_file(uid,"facts.txt","Le projet RAM IA est un assistant Jarvis.")
+    replies=[
+        {"id":"response-1","output":[{"type":"function_call","name":"workspace_read",
+          "arguments":"{\\"path\\":\\"facts.txt\\"}","call_id":"call-1"}]},
+        {"id":"response-2","output":[{"type":"message","content":[
+          {"type":"output_text","text":"J’ai lu le fichier du workspace."}]}]},
+    ]
+    payloads=[]
+    def fake_request(self, endpoint, payload):
+        payloads.append(payload)
+        return replies.pop(0)
+    monkeypatch.setattr(AIProvider,"_request",fake_request)
+    result=asyncio.run(AIProvider().agent_turn(
+        [{"role":"user","content":"Lis mon fichier facts.txt"}], user_id=uid))
+    assert result["content"] == "J’ai lu le fichier du workspace."
+    assert len(payloads) == 2
+    assert payloads[1]["previous_response_id"] == "response-1"
+    tool_output=json.loads(payloads[1]["input"][0]["output"])
+    assert tool_output["ok"] is True
+    assert "assistant Jarvis" in tool_output["result"]["content"]
