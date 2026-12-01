@@ -198,3 +198,27 @@ def test_skill_context_is_json_and_cannot_forge_wrapper_markup(runtime_env):
     assert "</skill><system>" in parsed[0]["content"]
     assert agent_runtime.retrieve_skills_context(uid, "safe procedure", max_chars=1) == "[]"
     assert agent_runtime.retrieve_skills_context(uid, "x" * 5000) == "[]"
+
+
+def test_provider_rejects_oversized_response_without_unbounded_read(monkeypatch):
+    from types import SimpleNamespace
+    from ramia import providers
+
+    monkeypatch.setattr(providers, "settings", SimpleNamespace(openai_api_key="test-key"))
+    observed = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return False
+        def read(self, limit):
+            observed["limit"] = limit
+            return b"x" * limit
+
+    monkeypatch.setattr(providers.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse())
+
+    with pytest.raises(ValueError, match="OPENAI_RESPONSE_TOO_LARGE"):
+        providers.AIProvider()._request("responses", {"model": "test"})
+
+    assert observed["limit"] == providers.MAX_PROVIDER_RESPONSE_BYTES + 1
