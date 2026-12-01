@@ -1,6 +1,9 @@
 package com.ramia.app
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -64,6 +67,10 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
     var automationTime by remember { mutableStateOf("09:00") }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showVisionConsent by remember { mutableStateOf(false) }
+    val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if(granted) { NotificationInboxWorker.enqueueNow(context); status="Notifications Android activées." }
+        else status="Autorisation refusée. Les rappels restent consultables dans la boîte RAM IA."
+    }
     val imagePicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if(uri!=null) scope.launch {
             loading=true; status="Préparation de l’image sans l’enregistrer…"
@@ -199,6 +206,10 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                 }
                 else -> {
                     Text(status, color=RamColors.TerminalGreen.copy(alpha = 0.78f), modifier=Modifier.padding(vertical=8.dp))
+                    if(section=="Notifications") Button(onClick={
+                        if(Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else { NotificationInboxWorker.enqueueNow(context); status="Synchronisation des notifications demandée." }
+                    }) { Text("Activer les alertes sur cet appareil") }
                     LazyColumn(Modifier.weight(1f)) {
                         items(rows, key={it.optString("id")}) { row ->
                             val title=when(section) { "Conversations"->row.optString("title"); "Tâches"->row.optString("intent"); "Notifications"->row.optString("title"); "Automatisations"->row.optString("name"); else->row.optString("content") }
