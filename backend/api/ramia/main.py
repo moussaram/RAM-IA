@@ -160,6 +160,7 @@ async def oauth_callback(provider:str, request:Request):
             # Authlib's Starlette callback reads code/state from query_params;
             # Apple sends them as application/x-www-form-urlencoded in form_post.
             scope=dict(request.scope)
+            scope["method"]="GET"
             scope["query_string"]=urlencode(params).encode()
             oauth_request=Request(scope,receive=request.receive)
         token=await client.authorize_access_token(oauth_request)
