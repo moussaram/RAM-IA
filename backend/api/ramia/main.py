@@ -14,7 +14,7 @@ from .providers import AIProvider, VisionProvider
 from .browser_agent import BrowserAgent
 from .memory import retrieve_context
 from .saspay import SasPayClient, SasPayError
-from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, list_workspace, read_workspace_file, write_workspace_file, run_readonly_command
+from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, list_workspace, read_workspace_file, write_workspace_file, run_readonly_command, retrieve_skills_context
 import subprocess
 
 
@@ -288,7 +288,11 @@ async def agent_turn(x:AgentTurnIn,u=Depends(user)):
         used=db.execute("SELECT messages_used FROM usage_quotas WHERE user_id=? AND period=?",(u['id'],period)).fetchone()['messages_used']
     try:
         messages=[{"role":r['role'],"content":r['content']} for r in reversed(history)]+[{"role":"user","content":x.content}]
-        result=await ai.agent_turn(messages, retrieve_context(u['id'], " ".join([x.content] + [r['content'] for r in history if r['role']=='user'][-4:]), cid))
+        query_text=" ".join([x.content] + [r['content'] for r in history if r['role']=='user'][-4:])
+        context=retrieve_context(u['id'], query_text, cid)
+        skills=retrieve_skills_context(u['id'], query_text)
+        if skills: context += "\n\n<saved_agent_skills>\n"+skills+"\n</saved_agent_skills>"
+        result=await ai.agent_turn(messages, context)
     except Exception as error:
         with connect() as db: db.execute("UPDATE usage_quotas SET messages_used=MAX(0,messages_used-1),updated_at=? WHERE user_id=? AND period=?",(now(),u['id'],period))
         if isinstance(error,RuntimeError): raise HTTPException(503,"Fournisseur IA non configuré ; quota non consommé")
