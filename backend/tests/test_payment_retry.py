@@ -10,6 +10,7 @@ def _payment_db(tmp_path,monkeypatch):
     monkeypatch.setattr(main,"settings",SimpleNamespace(saspay_api_key="test-key",saspay_webhook_secret="test-secret",public_base_url="https://ramia.example"))
     monkeypatch.setattr(main,"subscription_for",lambda user_id:{"plan":"FREE","status":"FREE"})
     monkeypatch.setattr(main,"check_auth_limit",lambda *args,**kwargs:None)
+    monkeypatch.setattr(main,"check_request_limit",lambda *args,**kwargs:None)
     monkeypatch.setattr(main,"record_auth_attempt",lambda *args,**kwargs:None)
     monkeypatch.setattr(main,"hash_code",lambda value:"phone-hash:"+value)
     user_id="33333333-3333-4333-8333-333333333333"
