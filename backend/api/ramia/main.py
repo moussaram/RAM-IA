@@ -994,7 +994,7 @@ async def checkout(x: CheckoutIn, u=Depends(user)):
         else:
             subscription_id = subscription["id"]
         customer = db.execute("SELECT name,email FROM users WHERE id=?", (u["id"],)).fetchone()
-        db.execute("INSERT INTO payments(id,user_id,subscription_id,amount,currency,method,status,provider_ref,checkout_url,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING',NULL,NULL,?,?)", (payment_id,u["id"],subscription_id,amount,currency,x.method,stamp,stamp))
+        db.execute("INSERT INTO payments(id,user_id,subscription_id,amount,currency,method,status,provider_ref,checkout_url,created_at,updated_at,country_code,network,phone_hash) VALUES(?,?,?,?,?,?,'PENDING',NULL,NULL,?,?,?,?,?)", (payment_id,u["id"],subscription_id,amount,currency,x.method,stamp,stamp,x.country_code.upper() if x.country_code else None,x.network or ("card" if x.method=="card" else None),hash_code(x.phone)))
         if subscription and subscription["status"] != "ACTIVE":
             db.execute("UPDATE subscriptions SET status='PENDING' WHERE id=?", (subscription_id,))
     name_parts = customer["name"].strip().split()
