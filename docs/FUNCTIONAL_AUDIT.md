@@ -62,10 +62,9 @@ Les corrections FIX-001 à FIX-019 sont des modifications de code, pas une valid
 
 ## Vérifications effectuées sans compilation de plateforme
 
-- Commit audité : `cccdff0723a6d34ea0d66ca0ca3e587699a1ea47e`.
-- Tests backend : **46 réussis**, 1 avertissement Starlette sur l’usage de `httpx` avec TestClient. Aucun échec.
-- Vérification JavaScript Web : **réussie** (`node --check website/assistant/assistant.js`).
-- Compilations Android, Windows, macOS et Linux : **ignorées volontairement** pendant l’audit fonctionnel.
+- Dernier commit de code audité : `fc3f780735ba84a359a5f4abebdca6fbaf3b01af` ; dernier commit documentaire : `e483436d99c8473bc6b523e95ea85971e2852572`.
+- CI sur le commit de code : **46 tests backend réussis**, 1 avertissement Starlette/httpx ; contrôle syntaxique JavaScript Web réussi. Aucun échec.
+- Compilations Android, Windows, macOS et Linux : **ignorées volontairement** pendant l’audit fonctionnel ; aucune validation de binaire ou d’appareil n’est revendiquée.
 - Web static check : **réussi** (`node --check website/assistant/assistant.js`).
 - Android, Windows, macOS et Linux : jobs de compilation **ignorés volontairement** tant que l’audit fonctionnel n’est pas terminé.
 - Vérification syntaxique JavaScript Web : **réussie** avec `node --check`.
