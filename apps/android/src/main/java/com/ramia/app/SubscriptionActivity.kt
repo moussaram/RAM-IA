@@ -65,6 +65,7 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
     var periodEnd by remember { mutableStateOf("") }
     var paymentId by remember { mutableStateOf((context as? SubscriptionActivity)?.intent?.data?.getQueryParameter("payment_id").orEmpty()) }
     var retryRequired by remember { mutableStateOf(false) }
+    var needsSupport by remember { mutableStateOf(false) }
     var checkoutUrl by remember { mutableStateOf("") }
     var countries by remember { mutableStateOf(emptyList<PaymentCountry>()) }
     var countryMenu by remember { mutableStateOf(false) }
@@ -90,16 +91,18 @@ private fun SubscriptionScreen(onBack: () -> Unit, setPaymentReturn: (((String?)
         }
         if(storedNetwork.isNotBlank()&&storedNetwork!="card") network=storedNetwork
         retryRequired=payment.optBoolean("retry_required",false)
+        needsSupport=payment.optBoolean("needs_support",false)
         checkoutUrl=payment.optString("checkout_url","")
         status=when(state) {
             "SUCCESS" -> "Paiement confirmé par SasPay. RAM IA PRO est activé."
             "FAILED" -> "Paiement refusé. RAM IA PRO n’a pas été activé."
             "CANCELLED","EXPIRED" -> "Paiement annulé ou expiré. RAM IA PRO n’a pas été activé."
-            else -> if(retryRequired) "La création n’a pas été confirmée. Saisis à nouveau les mêmes informations puis relance." else "Paiement en attente de confirmation SasPay."
+            else -> if(retryRequired) "La création n’a pas été confirmée. Saisis à nouveau les mêmes informations puis relance." else if(needsSupport) "Cette ancienne demande ne peut pas être relancée automatiquement. Vérifie son statut ou contacte le support." else "Paiement en attente de confirmation SasPay."
         }
         if(state in listOf("SUCCESS","FAILED","CANCELLED","EXPIRED")) {
             paymentId=""
             retryRequired=false
+            needsSupport=false
             checkoutUrl=""
         }
     }
