@@ -16,7 +16,7 @@ Application desktop Java 17/Swing utilisant l’interface et le client API parta
 
 ## Limites connues
 
-La capture micro et la lecture vocale ne sont pas encore intégrées au client desktop. Les actions natives restent limitées à l’adaptateur autorisé et ne sont pas équivalentes aux capacités Android. Les jetons desktop sont conservés en mémoire et disparaissent à la fermeture. Les parcours Windows réels, permissions et notifications doivent encore être vérifiés sur une machine Windows.
+La dictée vocale utilise Java Sound et l’API de transcription après confirmation explicite ; la lecture vocale locale utilise Windows System.Speech. La présence d’une voix française et les autorisations micro dépendent de la configuration Windows. Les actions natives restent limitées à l’adaptateur autorisé. Les jetons desktop sont conservés en mémoire. Un essai réel sur Windows reste obligatoire.
 
 ## Lancement et paquet
 
