@@ -37,9 +37,15 @@ L’entrée vocale utilise l’API Audio Transcriptions d’OpenAI et la voix de
 
 Les réseaux sociaux n’ont pas d’API/OAuth configurée : RAM ouvre l’application et prépare des brouillons, mais la publication finale est manuelle. L’AccessibilityService Android doit être activé par l’utilisateur ; il lit à la demande le dernier écran externe disponible et ne pilote pas de clics.
 
+### Connexion sociale Google, GitHub et Apple
+
+Le site propose les trois fournisseurs sur les pages `/inscription/` et `/connexion/`. Le backend valide les jetons/identités côté serveur, exige une adresse e-mail vérifiée, rattache une identité à un compte existant sur correspondance d’adresse vérifiée et crée un compte Free si nécessaire. Le retour navigateur utilise un code à usage unique valable trois minutes, échangé contre les jetons de session ; aucun jeton de session n’est placé dans l’URL.
+
+Configurer `RAMIA_API_PUBLIC_URL` avec l’origine HTTPS du backend et `RAMIA_WEB_BASE_URL` avec l’origine HTTPS du site. Dans les consoles OAuth, enregistrer exactement les URL de retour `https://<api>/auth/oauth/google/callback`, `https://<api>/auth/oauth/github/callback` et `https://<api>/auth/oauth/apple/callback`. Définir `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` et les quatre variables Apple `APPLE_CLIENT_ID` (Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (contenu PEM de la clé .p8). La connexion Apple utilise `form_post`; son cookie d’état est sécurisé, SameSite=None et HTTPS uniquement. Ne jamais placer ces secrets dans le site ou les applications clientes.
+
 ## Routes livrées
 
-- Authentification : `POST /auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
+- Authentification : `GET /auth/oauth/{google|github|apple}` et callbacks, `POST /auth/oauth/exchange`, `POST /auth/register`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /me`
 - Conversations : `POST/GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/messages` (historique récent inclus dans chaque appel au cerveau)
 - Voix : `POST /voice/transcribe` (WAV multipart, session authentifiée) et `POST /voice/speech` (MP3, session authentifiée)
 - Usage/plan : `GET /usage`, `GET /subscription`
