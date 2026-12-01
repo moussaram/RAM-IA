@@ -127,9 +127,8 @@ public final class RamDesktopMain {
         if(!api.connected()){status.setText("Connecte-toi avant d’utiliser la voix.");return;}
         if(JOptionPane.showConfirmDialog(frame,"RAM IA va utiliser ton microphone. La capture sera envoyée au backend pour transcription et ne sera pas conservée par RAM IA. Continuer ?","Autoriser le microphone",JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION)return;
         try{
-            AudioFormat format=new AudioFormat(44100f,16,1,true,false);
-            TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));
-            line.open(format);line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");if(jarvisVisual!=null)jarvisVisual.setEnergy(.95);status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
+            MicCapture mic=openMicrophone();AudioFormat format=mic.format();TargetDataLine line=mic.line();
+            line.start();activeMicrophone=line;java.util.concurrent.atomic.AtomicBoolean discard=new java.util.concurrent.atomic.AtomicBoolean(false);activeCaptureDiscard=discard;long generation=voiceSessionGeneration;control.setText("Arrêter");if(jarvisVisual!=null)jarvisVisual.setEnergy(.95);status.setText("Je t’écoute… clique sur Arrêter lorsque tu as terminé.");
             Thread capture=new Thread(()->{
                 ByteArrayOutputStream pcm=new ByteArrayOutputStream();byte[] buffer=new byte[4096];
                 try{
@@ -147,11 +146,21 @@ public final class RamDesktopMain {
                 if(discard.get()){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");});return;}
                 byte[] raw=pcm.toByteArray();
                 if(raw.length<16000){SwingUtilities.invokeLater(()->{voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Capture trop courte. Réessaie.");});return;}
-                voiceTranscribing=true;byte[] wav=toWav(raw,44100,1,16);
+                voiceTranscribing=true;byte[] wav=toWav(raw,(int)format.getSampleRate(),1,16);
                 new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{return api.transcribeSpeech(wav);}protected void done(){voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");if(generation!=voiceSessionGeneration)return;try{String transcriptText=get();message.setText(transcriptText);status.setText("Transcription prête. Relis-la puis appuie sur Envoyer.");message.requestFocusInWindow();}catch(Exception e){status.setText("Transcription impossible : "+error(e));}}}.execute();
             },"ramia-microphone-capture");
             capture.setDaemon(true);capture.start();
         }catch(Exception e){activeMicrophone=null;voiceTranscribing=false;control.setEnabled(true);control.setText("Parler");status.setText("Microphone indisponible : "+error(e));}
+    }
+    private record MicCapture(TargetDataLine line,AudioFormat format){}
+    private static MicCapture openMicrophone()throws Exception{
+        Exception last=null;
+        for(float rate:new float[]{44100f,48000f,16000f}){
+            AudioFormat format=new AudioFormat(rate,16,1,true,false);
+            try{TargetDataLine line=(TargetDataLine)AudioSystem.getLine(new DataLine.Info(TargetDataLine.class,format));line.open(format);return new MicCapture(line,format);}
+            catch(Exception error){last=error;}
+        }
+        throw new UnsupportedOperationException("Aucun format micro PCM pris en charge (44,1/48/16 kHz).",last);
     }
     private static byte[] toWav(byte[] pcm,int sampleRate,int channels,int bits)throws java.io.IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream(pcm.length+44);int byteRate=sampleRate*channels*bits/8,blockAlign=channels*bits/8;
