@@ -13,7 +13,7 @@ class AIProvider:
         if not settings.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY_NOT_CONFIGURED")
         request = urllib.request.Request(
-            f"https://api.openai.com/v1/{endpoint}",
+            f"{settings.openai_base_url}/{endpoint.lstrip('/')}",
             data=json.dumps(payload, ensure_ascii=False).encode(),
             headers={"Authorization": f"Bearer {settings.openai_api_key}", "Content-Type": "application/json"},
             method="POST",
