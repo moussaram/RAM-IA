@@ -2,6 +2,45 @@
 
 API REST FastAPI avec SQLite pour le premier incrément. Le schéma stocke les identifiants internes aléatoires, états email, sessions (empreinte du refresh token), abonnements, paiements, quotas, conversations, mémoires, tâches et journaux d’action.
 
+## Déploiement Render et variables API
+
+Le dépôt contient un Blueprint à la racine (`render.yaml`) qui décrit le service Docker, son contrôle de santé, le disque persistant et les variables utilisées par le backend. Le Dockerfile racine construit le site et l'API ensemble sur le même domaine.
+
+### Variables et fournisseurs reconnus
+
+| Groupe | Variables principales | Utilisation |
+|---|---|---|
+| Runtime / sécurité | `RAMIA_ENV`, `RAMIA_JWT_SECRET`, `RAMIA_DATABASE_PATH`, `RAMIA_LOG_LEVEL` | Démarrage, sessions, SQLite persistant et logs |
+| URLs / CORS | `RAMIA_PUBLIC_BASE_URL`, `RAMIA_API_PUBLIC_URL`, `RAMIA_WEB_BASE_URL`, `RAMIA_CORS_ORIGINS` | Liens de retour OAuth et accès navigateur |
+| OpenAI | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `RAMIA_OPENAI_*_MODEL`, `RAMIA_OPENAI_TTS_VOICE` | Chat, agent navigateur, transcription et voix |
+| Google OAuth | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Connexion Google |
+| GitHub OAuth | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Connexion GitHub |
+| Apple OAuth | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Connexion Apple |
+| SMTP | `RAMIA_SMTP_HOST`, `RAMIA_SMTP_PORT`, `RAMIA_SMTP_USER`, `RAMIA_SMTP_PASSWORD`, `RAMIA_SMTP_FROM` | Vérification e-mail et newsletter |
+| SasPay | `SASPAY_API_BASE_URL`, `SASPAY_API_KEY`, `SASPAY_WEBHOOK_SIGNING_SECRET` | Paiements et vérification serveur |
+
+### Mise en place sur Render
+
+1. Dans le Dashboard Render, ouvrir le service RAM IA puis **Environment**.
+2. Ajouter les variables manquantes. Le fichier `backend/.env.example` fournit la liste importable via **Add variable → Import from .env** ; remplacer les valeurs d'exemple et renseigner les secrets réels avant le déploiement.
+3. Pour un Blueprint créé à partir de `render.yaml`, Render demande les valeurs des variables marquées `sync: false` lors de la création. Pour un Blueprint déjà existant, Render ignore les nouveaux placeholders `sync: false` lors d'une synchronisation : ajouter ces nouveaux secrets manuellement dans le Dashboard.
+4. Vérifier que le disque persistant est monté sur `/data` et que `RAMIA_DATABASE_PATH=/data/ramia.sqlite3`.
+5. Enregistrer les variables avec **Save, rebuild, and deploy**.
+
+Render injecte automatiquement `PORT` dans le conteneur. Le Dockerfile utilise cette variable ; ne pas créer une variable `PORT` fixe dans le Dashboard.
+
+### Vérification après déploiement
+
+- `GET /health` vérifie que le serveur répond et affiche uniquement des indicateurs booléens de configuration.
+- `GET /health/integrations` affiche les fournisseurs reconnus sans jamais renvoyer leurs clés ni leurs secrets.
+- `/docs` expose le schéma OpenAPI de l'API.
+
+Un fournisseur affiché comme non configuré signifie qu'au moins une de ses variables est absente ou vide. Les fournisseurs sont facultatifs au démarrage : l'API reste disponible, mais la fonction concernée répondra qu'elle n'est pas configurée. En production, le démarrage est bloqué si le secret JWT fait moins de 32 caractères ou si les URL publiques ne sont pas HTTPS.
+
+### Limites fonctionnelles actuelles
+
+Les réseaux sociaux, Supabase, Google Search API distincte, et d'autres fournisseurs ne sont pas des intégrations backend actives dans cette version du dépôt. Ne crée pas de variables fictives pour ces services : leurs connecteurs doivent d'abord être implémentés et testés. La recherche Web actuelle est fournie par l'outil `web_search` du modèle OpenAI ; le navigateur utilise Playwright. Le module vision est désactivé et n'a pas encore de fournisseur externe dédié.
+
 ## Démarrer localement
 
 ```sh
