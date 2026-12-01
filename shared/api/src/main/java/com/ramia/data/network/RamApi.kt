@@ -113,6 +113,8 @@ class RamApi(baseUrl: String, private val vault: SessionTokenStore) {
     suspend fun updateMemory(id: String, content: String) = call("PUT", "/memories/$id", JSONObject().put("content",content).put("category","note"))
     suspend fun deleteMemory(id: String) = call("DELETE", "/memories/$id")
     suspend fun tasks() = call("GET", "/agent/tasks")
+    suspend fun notifications() = call("GET", "/notifications/inbox")
+    suspend fun acknowledgeNotification(id: String) = call("POST", "/notifications/${java.net.URLEncoder.encode(id, "UTF-8")}/ack", JSONObject())
     suspend fun automationAccess() = call("GET", "/automations/access")
     suspend fun automations() = call("GET", "/automations")
     suspend fun automation(id: String) = call("GET", "/automations/${java.net.URLEncoder.encode(id, "UTF-8")}")
