@@ -29,6 +29,10 @@ Le dépôt contient un Blueprint à la racine (`render.yaml`) qui décrit le ser
 
 Render injecte automatiquement `PORT` dans le conteneur. Le Dockerfile utilise cette variable ; ne pas créer une variable `PORT` fixe dans le Dashboard.
 
+**Attention au plan Render :** le Blueprint déclare un disque persistant `/data` parce que RAM IA stocke actuellement ses comptes et sessions dans SQLite. Les disques persistants ne sont pas disponibles sur les instances Free ; ce service doit donc utiliser un plan payant compatible avec disque, ou migrer d'abord vers une base PostgreSQL managée avant de retirer le disque. Ne supprime pas le disque d'une instance en production sans migration et sauvegarde de la base.
+
+Les instances Free Render bloquent les connexions SMTP sortantes sur les ports 25, 465 et 587. Le SMTP actuel ne pourra donc pas envoyer les codes e-mail depuis une instance Free sur ces ports. Pour rester sur Free, il faudra intégrer un fournisseur d'e-mail via API HTTPS ou utiliser un port SMTP alternatif explicitement pris en charge par le fournisseur et Render. Ne remplace pas le port au hasard.
+
 ### Vérification après déploiement
 
 - `GET /health` vérifie que le serveur répond et affiche uniquement des indicateurs booléens de configuration.
