@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS password_resets(id TEXT PRIMARY KEY, user_id TEXT NOT
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id,created_at DESC);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, refresh_hash TEXT NOT NULL, device_id TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER);
 CREATE TABLE IF NOT EXISTS subscriptions(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT, current_period_end TEXT);
-CREATE TABLE IF NOT EXISTS payments(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), subscription_id TEXT REFERENCES subscriptions(id), amount INTEGER NOT NULL, currency TEXT NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL, provider_ref TEXT, checkout_url TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS payments(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), subscription_id TEXT REFERENCES subscriptions(id), amount INTEGER NOT NULL, currency TEXT NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL, provider_ref TEXT, checkout_url TEXT, created_at TEXT, updated_at TEXT, country_code TEXT, network TEXT, phone_hash TEXT);
 CREATE TABLE IF NOT EXISTS payment_events(id TEXT PRIMARY KEY, payment_id TEXT REFERENCES payments(id), event_type TEXT NOT NULL, payload_raw TEXT NOT NULL, received_at TEXT NOT NULL, processed_at TEXT);
 CREATE TABLE IF NOT EXISTS usage_quotas(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, period TEXT NOT NULL, messages_used INTEGER NOT NULL DEFAULT 0, messages_limit INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(user_id,period));
 CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -86,7 +86,7 @@ def initialize():
             pass
         # Additive migration for installations created before SasPay checkout support.
         payment_columns = {row["name"] for row in db.execute("PRAGMA table_info(payments)")}
-        for name, sql_type in (("checkout_url", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT")):
+        for name, sql_type in (("checkout_url", "TEXT"), ("created_at", "TEXT"), ("updated_at", "TEXT"), ("country_code", "TEXT"), ("network", "TEXT"), ("phone_hash", "TEXT")):
             if name not in payment_columns:
                 db.execute(f"ALTER TABLE payments ADD COLUMN {name} {sql_type}")
         db.execute("CREATE INDEX IF NOT EXISTS idx_payments_user_status ON payments(user_id,status,created_at DESC)")
