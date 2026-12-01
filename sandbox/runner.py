@@ -45,28 +45,34 @@ async def execute(x:ExecuteIn, request:Request, x_ramia_timestamp:str=Header(), 
     for file in x.files:
         if file.path.startswith("/") or ".." in file.path.split("/") or not re.fullmatch(r"[A-Za-z0-9_./-]{1,120}",file.path):
             raise HTTPException(422,"Unsafe workspace path")
+    if sum(len(item.content.encode()) for item in x.files)>100_000:
+        raise HTTPException(413,"Combined workspace files exceed 100 KB")
+    if len({item.path for item in x.files})!=len(x.files):
+        raise HTTPException(422,"Duplicate workspace paths")
     name="ramia-job-"+uuid.uuid4().hex[:16]
     container=None
     try:
+        import base64
+        files_payload=base64.b64encode(json.dumps([item.model_dump() for item in x.files]).encode()).decode()
+        args_payload=base64.b64encode(json.dumps(x.argv[1:]).encode()).decode()
+        loader=("import os,sys,json,base64,pathlib; "
+                "root=pathlib.Path('/work'); root.mkdir(exist_ok=True); "
+                "files=json.loads(base64.b64decode(os.environ['RAMIA_FILES_B64'])); "
+                "[(root.joinpath(*f['path'].split('/')).parent.mkdir(parents=True,exist_ok=True), "
+                "root.joinpath(*f['path'].split('/')).write_text(f['content'],encoding='utf-8')) for f in files]; "
+                "args=json.loads(base64.b64decode(os.environ['RAMIA_ARGS_B64'])); "
+                "os.execv(sys.executable,[sys.executable,'-I','/work/main.py',*args])")
         container=client.containers.create(
-            IMAGE, command=["python","-I","/work/main.py",*x.argv[1:]],
-            name=name, detach=True, network_disabled=True, read_only=True, user="10001:10001",
+            IMAGE, command=["python","-c",loader], name=name, detach=True,
+            network_disabled=True, read_only=True, user="10001:10001",
             mem_limit="256m",nano_cpus=500_000_000,pids_limit=64,cap_drop=["ALL"],
-            security_opt=["no-new-privileges:true"], tmpfs={"/tmp":"rw,noexec,nosuid,size=16m","/work":"rw,nosuid,size=32m"},
-            working_dir="/work", environment={"PYTHONDONTWRITEBYTECODE":"1"},
+            security_opt=["no-new-privileges:true"],
+            tmpfs={"/tmp":"rw,noexec,nosuid,size=16m,uid=10001,gid=10001",
+                   "/work":"rw,nosuid,size=32m,uid=10001,gid=10001"},
+            working_dir="/work",
+            environment={"PYTHONDONTWRITEBYTECODE":"1","RAMIA_FILES_B64":files_payload,"RAMIA_ARGS_B64":args_payload},
             labels={"ramia.sandbox":"true","ramia.user":hashlib.sha256(x.user_id.encode()).hexdigest()[:16]},
         )
-        # Files are copied through a tar archive into the ephemeral container.
-        import io, tarfile
-        archive=io.BytesIO()
-        with tarfile.open(fileobj=archive,mode="w") as tar:
-            for file in x.files:
-                data=file.content.encode()
-                info=tarfile.TarInfo(file.path); info.size=len(data); info.mode=0o400
-                tar.addfile(info,io.BytesIO(data))
-            if not any(file.path=="main.py" for file in x.files):
-                raise HTTPException(422,"main.py must be provided")
-        archive.seek(0); container.put_archive("/work",archive)
         container.start()
         try: result=container.wait(timeout=x.timeout_seconds)
         except Exception:
