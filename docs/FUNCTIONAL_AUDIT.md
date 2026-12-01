@@ -11,6 +11,11 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 | FIX-001 | Bloquant | `shared/desktop-ui/.../RamDesktopMain.java` | Parenthèse manquante dans la création du `BasicStroke` de l’onde Jarvis. | Correction source appliquée ; compilation différée. |
 | FIX-002 | Bloquant | `build.gradle.kts`, `apps/android/build.gradle.kts` | Kotlin 1.9.x ne pouvait pas lire les métadonnées Kotlin 2.1.0 des dépendances Android. Passage à Kotlin 2.1.20 et au plugin Compose Kotlin, suppression de l’ancien `composeOptions`. | Configuration source mise à jour ; compilation différée. |
 | PROCESS-001 | Processus | `.github/workflows/ramia-backend-tests.yml` | Les jobs de compilation Android/Linux sont conditionnés par la variable `RAMIA_PLATFORM_BUILDS_ENABLED == 'true'`. Les tests backend restent actifs. | Vérification du YAML source ; aucun nouveau build de plateforme demandé. |
+| FIX-003 | Haute sécurité | Android Accessibilité | Suppression de la capture/cache de texte sur chaque événement d’accessibilité ; lecture conservée uniquement dans l’action ponctuelle confirmée. | Correction source appliquée ; validation sur appareil différée. |
+| FIX-004 | Haute sécurité | Backend / espace de travail | Grammaire du terminal lecture seule resserrée : Git limité à commandes exactes, find limité à filtres non-écrivants, chemins relatifs confinés, options de sortie rejetées. | Tests de régression ajoutés ; exécution backend différée au workflow de tests. |
+| FIX-005 | Moyenne sécurité | Sous-agents IA | Le contexte non fiable a été déplacé hors des instructions fixes du sous-agent et transmis comme données utilisateur balisées. | Correction source appliquée ; test d’intégration à renforcer. |
+| FIX-006 | Haute stabilité | Backend SQLite | Les blocs `with connect()` fermaient auparavant leur transaction mais laissaient la connexion ouverte. Ajout d’une connexion qui se ferme à la sortie du contexte. | Test de régression ajouté ; exécution backend différée au workflow de tests. |
+| FIX-007 | Moyenne stabilité | Navigateur agent | À capacité maximale, le gestionnaire pouvait évincer une session d’un autre utilisateur encore active ou en attente de confirmation. Il choisit désormais une session inactive sans confirmation en attente, sinon échoue proprement. | Correction source appliquée ; test de concurrence à ajouter. |
 
 ## Défauts fonctionnels confirmés à corriger
 
@@ -25,6 +30,7 @@ Règle de conduite : aucune nouvelle compilation de plateforme avant la clôture
 ## Points de risque à approfondir — pas encore déclarés comme bugs confirmés
 
 - **Sécurité et données** : SQLite et les mémoires/conversations sont stockés sur le serveur sans chiffrement applicatif général au repos. Vérifier le chiffrement du volume, les sauvegardes, les accès opérateur, la suppression des comptes et la durée de conservation avant production.
+- **Navigateur agent / DNS** : le contrôle HTTPS vérifie les adresses DNS avant la navigation, mais une fenêtre de DNS rebinding entre validation et connexion reste un risque d’infrastructure. Prévoir un egress proxy ou une politique réseau qui bloque les plages privées au niveau du conteneur.
 - **Isolation multi-utilisateur** : vérifier chaque route qui lit ou modifie des conversations, fichiers, tâches, notifications, automatisations, sessions et connexions externes avec deux comptes distincts.
 - **Automatisations** : le worker serveur ne traite actuellement que `notification.remind`; les déclencheurs événementiels et conditions sont explicitement refusés. Le décrire comme une capacité limitée, pas comme un moteur d’automatisation universel.
 - **Cycle de vie des tâches** : vérifier les transitions confirmée / annulée / en cours / réussie / redirigée / échouée, y compris les tâches à plusieurs étapes et les erreurs partielles.
