@@ -80,8 +80,15 @@ _READ_ONLY_COMMANDS={"pwd","ls","find","cat","grep","head","tail","wc","git"}
 def run_readonly_command(user_id: str, argv: list[str]) -> dict:
     if not argv or len(argv)>12 or argv[0] not in _READ_ONLY_COMMANDS:
         raise ValueError("Commande non autorisée. Outils disponibles : pwd, ls, find, cat, grep, head, tail, wc et git en lecture seule.")
-    if any(not isinstance(a,str) or len(a)>500 or a.startswith("-") and a in {"--exec","-exec","--delete","-delete","--output","-o"} for a in argv):
+    if any(not isinstance(a,str) or len(a)>500 or "\\x00" in a for a in argv):
         raise ValueError("Argument de commande interdit")
+    # Arguments are restricted to the account workspace; no absolute paths,
+    # parent traversal, command substitution, redirection, or find execution.
+    for arg in argv[1:]:
+        if arg.startswith("/") or ".." in Path(arg).parts or any(ch in arg for ch in (";", "|", "&", "$", "`", ">", "<", "\\n", "\\r")):
+            raise ValueError("Argument de commande interdit")
+        if arg in {"-exec","-execdir","-delete","-ok","-okdir","--exec","--delete"}:
+            raise ValueError("Option de commande interdite")
     if argv[0]=="git" and (len(argv)<2 or argv[1] not in {"status","diff","log","show"}):
         raise ValueError("Seules les commandes git status, diff, log et show sont autorisées")
     result=subprocess.run(argv,cwd=_workspace(user_id),capture_output=True,text=True,timeout=10,check=False,env={"PATH":os.getenv("PATH","/usr/bin:/bin"),"LANG":"C.UTF-8"})
