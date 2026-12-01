@@ -4,7 +4,9 @@ Publier le contenu de `website/` à la racine du domaine. Les répertoires conte
 
 ## API
 
-Par défaut, le client appelle `/api`. Configurer le proxy HTTPS de l’hébergement pour relayer `/api/*` vers le backend FastAPI en retirant le préfixe `/api`, ou définir `RAMIA_SITE_CONFIG.apiBaseUrl` dans `site-config.js` avec l’origine HTTPS réelle de l’API. Dans ce second cas, définir `RAMIA_CORS_ORIGINS` côté backend avec l’origine exacte du site. Ne pas utiliser de joker CORS.
+Par défaut, le client appelle `/api`. Configurer le proxy HTTPS de l’hébergement pour relayer `/api/*` vers le backend FastAPI en retirant le préfixe `/api`, ou définir `RAMIA_SITE_CONFIG.apiBaseUrl` dans `site-config.js` avec l’origine HTTPS réelle de l’API (par exemple `https://api.example.com`). Pour un backend servi à la racine du même domaine, définir explicitement `apiBaseUrl: ""`. Dans le cas d’une API sur un domaine distinct, définir `RAMIA_CORS_ORIGINS` côté backend avec l’origine exacte du site. Ne pas utiliser de joker CORS.
+
+Pour OAuth, `RAMIA_API_PUBLIC_URL` doit être l’URL publique exacte à laquelle le callback API est joignable : avec un proxy qui expose l’API sous `/api`, inclure ce préfixe (par exemple `https://site.example.com/api`); avec une API exposée à la racine ou sur son propre domaine, utiliser son origine sans chemin supplémentaire. `RAMIA_WEB_BASE_URL` doit être l’origine HTTPS du site qui reçoit le retour navigateur. Les URL de callback enregistrées chez Google, GitHub et Apple doivent correspondre exactement à la valeur publique résultante.
 
 L’authentification nécessite `RAMIA_JWT_SECRET`, SMTP complet pour le code de vérification, l’URL HTTPS publique et la base. La newsletter requiert aussi SMTP et une URL API publique HTTPS pour la double confirmation ; sans eux, le formulaire renvoie une erreur explicite.
 
