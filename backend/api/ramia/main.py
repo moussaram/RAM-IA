@@ -1,5 +1,6 @@
 """RAM IA REST API, including server-verified SasPay subscriptions."""
 import asyncio, base64, binascii, hashlib, hmac, json, secrets, time, uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request, Form, Header
@@ -19,22 +20,25 @@ from .agent_runtime import list_skills, get_skill, save_skill, delete_skill, lis
 import subprocess
 
 
-app=FastAPI(title="RAM IA API",version="0.1.0")
-if settings.cors_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
 auth=HTTPBearer(auto_error=False); ai=AIProvider(); vision_provider=VisionProvider(); browser_agent=BrowserAgent(ai); saspay=SasPayClient()
-def uid(): return str(uuid.uuid4())
-def now(): return datetime.now(timezone.utc).isoformat()
-@app.on_event("startup")
-def startup():
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     initialize()
     from .automation_worker import start as start_automation_worker
-    start_automation_worker()
-@app.on_event("shutdown")
-async def shutdown():
     from .automation_worker import stop as stop_automation_worker
-    stop_automation_worker()
-    await browser_agent.close()
+    start_automation_worker()
+    try:
+        yield
+    finally:
+        stop_automation_worker()
+        await browser_agent.close()
+
+app=FastAPI(title="RAM IA API",version="0.1.0",lifespan=lifespan)
+if settings.cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=False, allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"], allow_headers=["Authorization","Content-Type"])
+def uid(): return str(uuid.uuid4())
+def now(): return datetime.now(timezone.utc).isoformat()
 @app.get('/health')
 def health(): return {"status":"ok","ai":"openai" if settings.openai_api_key else "unconfigured","payments":"saspay" if settings.saspay_api_key and settings.saspay_webhook_secret else "unconfigured"}
 def user(c:HTTPAuthorizationCredentials|None=Depends(auth)):
