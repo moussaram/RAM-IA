@@ -961,7 +961,7 @@ async def reconcile_payment(local_id: str, raw_payload: str = ""):
 def definitive_saspay_rejection(error_text: str) -> bool:
     return error_text.startswith("SASPAY_REJECTED:") or (
         error_text.startswith("SASPAY_HTTP_") and not any(
-            error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (429,500,501,502,503,504)
+            error_text.startswith(f"SASPAY_HTTP_{code}:") for code in (408,409,425,429,500,501,502,503,504)
         )
     )
 
