@@ -14,3 +14,7 @@
 @keyframes jarvis-breathe{0%,100%{transform:scale(.985);filter:brightness(.94)}50%{transform:scale(1.025);filter:brightness(1.16)}}
 @keyframes jarvis-wave{0%,100%{transform:scaleY(.82);opacity:.45}50%{transform:scaleY(1.14);opacity:.95}}
 @media(max-width:760px){.jarvis-visual{min-height:260px;padding:8px}.jarvis-orb{width:min(72vw,270px)}.jarvis-core p{font-size:12px}.jarvis-caption{font-size:9px;letter-spacing:1.5px}}
+
+/* Voice controls remain usable on narrow screens. */
+.composer .secondary{flex:0 0 auto;white-space:nowrap}
+@media(max-width:760px){.composer{flex-wrap:wrap}.composer input{flex:1 1 100%;min-width:0}.composer button{flex:1 1 auto}}
