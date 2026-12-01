@@ -105,3 +105,18 @@ class AutomationRunFinishIn(BaseModel):
     steps: list[dict] = Field(default_factory=list, max_length=20)
     error: str | None = Field(default=None, max_length=2000)
     result_summary: str | None = Field(default=None, max_length=2000)
+
+
+class SkillUpsertIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1, max_length=48000)
+
+class WorkspaceFileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=500)
+    content: str = Field(max_length=256000)
+
+class TerminalCommandIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    argv: list[str] = Field(min_length=1, max_length=12)
