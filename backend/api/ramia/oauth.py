@@ -74,7 +74,7 @@ def get_oauth_client(provider: str):
 
 async def authorize_redirect(client, request: Request, redirect_uri: str, provider: str):
     if provider == "apple":
-        return await client.authorize_redirect(request, redirect_uri, response_mode="query")
+        return await client.authorize_redirect(request, redirect_uri, response_mode="form_post")
     return await client.authorize_redirect(request, redirect_uri)
 
 
