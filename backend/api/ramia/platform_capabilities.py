@@ -15,7 +15,6 @@ CAPABILITIES={
  "scheduled_reminders":{"available_on":["android","windows","macos","web"],"server":True},
  "mcp_connectors":{"available_on":["android","windows","macos","web"],"server":True},
  "telegram_gateway":{"available_on":["android","windows","macos","web"],"server":True},
- "discord_gateway":{"available_on":["android","windows","macos","web"],"server":True},
 }
 def capability_manifest()->dict:
     return {"version":1,"capabilities":CAPABILITIES}
