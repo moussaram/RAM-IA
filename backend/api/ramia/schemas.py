@@ -120,7 +120,9 @@ class WorkspaceFileIn(BaseModel):
 class TerminalCommandIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     argv: list[str] = Field(min_length=1, max_length=12)
-\n\nclass SandboxExecuteIn(BaseModel):
+
+
+class SandboxExecuteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirmed: bool
     argv: list[str] = Field(min_length=1, max_length=8)
@@ -134,6 +136,8 @@ class McpCallIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     arguments: dict = Field(default_factory=dict)
     confirmed: bool
-\n\nclass McpEnableIn(BaseModel):
+
+
+class McpEnableIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tools: list[str] = Field(max_length=50)
