@@ -3,6 +3,7 @@ import asyncio, base64, binascii, hashlib, hmac, json, secrets, time, uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request, Form
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from .config import settings
@@ -28,17 +29,6 @@ async def shutdown(): await browser_agent.close()
 @app.get('/health')
 def health(): return {"status":"ok","ai":"openai" if settings.openai_api_key else "unconfigured","payments":"saspay" if settings.saspay_api_key and settings.saspay_webhook_secret else "unconfigured"}
 
-@app.get('/')
-def root():
-    """Public API landing endpoint; keeps the service root from returning a 404."""
-    return {
-        "name": "RAM IA API",
-        "status": "online",
-        "version": app.version,
-        "health": "/health",
-        "documentation": "/docs",
-        "openapi": "/openapi.json",
-    }
 def user(c:HTTPAuthorizationCredentials|None=Depends(auth)):
     if not c: raise HTTPException(401,"Authentification requise")
     try: claims=decode_access(c.credentials)
@@ -874,3 +864,8 @@ def subscription_return(payment_id: str):
     from urllib.parse import quote
     safe_id = quote(payment_id, safe="")
     return HTMLResponse(f"<meta name='viewport' content='width=device-width'><title>RAM IA</title><p>Retournez dans RAM IA pour vérifier l’état du paiement.</p><a href='ramia://subscription/payment-return?payment_id={safe_id}'>Ouvrir RAM IA</a>")
+
+
+# Serve the official website and browser assistant from the same Render service.
+# Keep this catch-all mount last so API routes, /health and /docs take precedence.
+app.mount("/", StaticFiles(directory="/app/website", html=True), name="website")
