@@ -65,6 +65,11 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
     var automationName by remember { mutableStateOf("Mon rappel") }
     var automationText by remember { mutableStateOf("") }
     var automationTime by remember { mutableStateOf("09:00") }
+    var automationFrequency by remember { mutableStateOf("DAILY") }
+    var automationDate by remember { mutableStateOf(java.time.LocalDate.now().plusDays(1).toString()) }
+    var automationDelay by remember { mutableStateOf("30") }
+    var automationWeekday by remember { mutableStateOf("1") }
+    var automationMonthDay by remember { mutableStateOf("1") }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showVisionConsent by remember { mutableStateOf(false) }
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -148,22 +153,49 @@ private fun MoreScreen(onBack: () -> Unit, initialSection: String) {
                     Text("Rappels planifiés par le serveur. Cette fonction nécessite Ultra ou Agent et un worker backend actif.",color=RamColors.TerminalGreen.copy(alpha=0.78f),style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=8.dp))
                     OutlinedTextField(automationName,{automationName=it},modifier=Modifier.fillMaxWidth(),label={Text("Nom du rappel")},singleLine=true)
                     OutlinedTextField(automationText,{automationText=it},modifier=Modifier.fillMaxWidth(),label={Text("Texte à rappeler")},singleLine=false)
-                    OutlinedTextField(automationTime,{automationTime=it},modifier=Modifier.fillMaxWidth(),label={Text("Heure locale (HH:mm)")},singleLine=true)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        listOf("ONCE" to "Une fois","DELAY" to "Délai","DAILY" to "Quotidien","WEEKLY" to "Hebdo","MONTHLY" to "Mensuel").forEach { (value,label) ->
+                            FilterChip(selected=automationFrequency==value,onClick={automationFrequency=value},label={Text(label)})
+                        }
+                    }
+                    if(automationFrequency=="ONCE") OutlinedTextField(automationDate,{automationDate=it},modifier=Modifier.fillMaxWidth(),label={Text("Date (AAAA-MM-JJ)")},singleLine=true)
+                    if(automationFrequency!="DELAY") OutlinedTextField(automationTime,{automationTime=it},modifier=Modifier.fillMaxWidth(),label={Text("Heure locale (HH:mm)")},singleLine=true)
+                    if(automationFrequency=="DELAY") OutlinedTextField(automationDelay,{automationDelay=it},modifier=Modifier.fillMaxWidth(),label={Text("Délai en minutes")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+                    if(automationFrequency=="WEEKLY") OutlinedTextField(automationWeekday,{automationWeekday=it},modifier=Modifier.fillMaxWidth(),label={Text("Jour ISO (1 lundi – 7 dimanche)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
+                    if(automationFrequency=="MONTHLY") OutlinedTextField(automationMonthDay,{automationMonthDay=it},modifier=Modifier.fillMaxWidth(),label={Text("Jour du mois (1–31)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
                     Button(enabled=!loading && automationName.isNotBlank() && automationText.isNotBlank(),onClick={
                         loading=true
                         scope.launch {
                             try {
-                                val time=java.time.LocalTime.parse(automationTime.trim())
-                                val trigger=JSONObject().put("type","SCHEDULE").put("frequency","DAILY").put("hour",time.hour).put("minute",time.minute).put("time_zone",java.time.ZoneId.systemDefault().id)
+                                val trigger=JSONObject().put("type","SCHEDULE").put("frequency",automationFrequency).put("time_zone",java.time.ZoneId.systemDefault().id)
+                                when(automationFrequency) {
+                                    "ONCE" -> {
+                                        val local=java.time.ZonedDateTime.of(java.time.LocalDate.parse(automationDate.trim()),java.time.LocalTime.parse(automationTime.trim()),java.time.ZoneId.systemDefault())
+                                        val epoch=local.toInstant().toEpochMilli()
+                                        if(epoch<=System.currentTimeMillis()) throw IllegalArgumentException("La date doit être dans le futur.")
+                                        trigger.put("at_epoch_millis",epoch)
+                                    }
+                                    "DELAY" -> {
+                                        val minutes=automationDelay.trim().toLong()
+                                        if(minutes !in 1..525600) throw IllegalArgumentException("Le délai doit être compris entre 1 et 525600 minutes.")
+                                        trigger.put("delay_minutes",minutes)
+                                    }
+                                    else -> {
+                                        val time=java.time.LocalTime.parse(automationTime.trim())
+                                        trigger.put("hour",time.hour).put("minute",time.minute)
+                                        if(automationFrequency=="WEEKLY") { val day=automationWeekday.trim().toInt(); if(day !in 1..7) throw IllegalArgumentException("Le jour doit être compris entre 1 et 7."); trigger.put("day_of_week",day) }
+                                        if(automationFrequency=="MONTHLY") { val day=automationMonthDay.trim().toInt(); if(day !in 1..31) throw IllegalArgumentException("Le jour doit être compris entre 1 et 31."); trigger.put("day_of_month",day) }
+                                    }
+                                }
                                 val action=JSONObject().put("tool","notification.remind").put("arguments",JSONObject().put("text",automationText.trim())).put("requires_confirmation",false)
                                 val payload=JSONObject().put("name",automationName.trim()).put("trigger",trigger).put("conditions",JSONArray()).put("actions",JSONArray().put(action)).put("requires_confirmation",false).put("failure_policy","STOP")
-                                api.createAutomation(payload);status="Rappel quotidien créé."
+                                api.createAutomation(payload);status="Rappel créé."
                                 if(Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 else NotificationInboxWorker.enqueueNow(context)
                                 load("Automatisations")
-                            } catch(e:Exception) { status=if(e is ApiException) e.message ?: "Erreur API" else e.message ?: "Heure invalide (HH:mm).";loading=false }
+                            } catch(e:Exception) { status=if(e is ApiException) e.message ?: "Erreur API" else e.message ?: "Paramètres de rappel invalides.";loading=false }
                         }
-                    }) { Text(if(loading) "Création…" else "Créer un rappel quotidien") }
+                    }) { Text(if(loading) "Création…" else "Créer le rappel") }
                     LazyColumn(Modifier.weight(1f)) {
                         items(rows,key={it.optString("id")}) { row ->
                             Column(Modifier.fillMaxWidth().padding(vertical=5.dp).background(Color(0xFF101925),RoundedCornerShape(12.dp)).padding(14.dp)) {
