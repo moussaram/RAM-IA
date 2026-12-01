@@ -64,9 +64,9 @@
     const voiceToggle=document.createElement('button');voiceToggle.className='secondary';voiceToggle.type='button';voiceToggle.textContent='Voix RAM : désactivée';voiceToggle.setAttribute('aria-pressed','false');
     let recognition=null,recorder=null;
     async function startBrowserRecorder(){
-      if(sessionStorage.getItem('ramia_voice_consent')!=='yes'){
+      if(sessionStorage.getItem('ramia_voice_consent_upload')!=='yes'){
         if(!window.confirm('Autoriser le microphone ? L’enregistrement sera envoyé au backend RAM IA puis au fournisseur de transcription. RAM IA ne conserve pas le fichier audio.'))return;
-        sessionStorage.setItem('ramia_voice_consent','yes');
+        sessionStorage.setItem('ramia_voice_consent_upload','yes');
       }
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setStatus('Ce navigateur ne permet pas l’enregistrement vocal. Utilise le texte.',true);return;}
       let stream;
@@ -105,9 +105,9 @@
       if(recorder&&recorder.state==='recording'){recorder.stop();return;}
       if(activeRecorder&&activeRecorder!==recorder){setStatus('La capture précédente se ferme. Réessaie dans un instant.');return;}
       if(Recognition){
-        if(sessionStorage.getItem('ramia_voice_consent')!=='yes'){
+        if(sessionStorage.getItem('ramia_voice_consent_speech')!=='yes'){
           if(!window.confirm('Autoriser le navigateur à utiliser le microphone pour dicter tes messages ? La reconnaissance vocale peut être traitée par le service vocal du navigateur.'))return;
-          sessionStorage.setItem('ramia_voice_consent','yes');
+          sessionStorage.setItem('ramia_voice_consent_speech','yes');
         }
         const engine=new Recognition();recognition=engine;activeRecognition=engine;engine.lang='fr-FR';engine.interimResults=false;engine.maxAlternatives=1;
         engine.onstart=()=>{visual.classList.add('listening');voiceButton.textContent='Arrêter';setStatus('Je t’écoute…');};
