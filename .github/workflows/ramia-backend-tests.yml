@@ -30,6 +30,14 @@ jobs:
       - name: Run backend tests
         run: python -m pytest backend/tests -q
 
+  web-static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check Web assistant JavaScript syntax
+        run: node --check website/assistant/assistant.js
+
   # Platform compilation is intentionally paused while the cross-platform
   # functional audit and source corrections are in progress. Re-enable by
   # setting the repository variable RAMIA_PLATFORM_BUILDS_ENABLED to "true".
@@ -64,3 +72,36 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Build Linux desktop client
         run: bash ./gradlew -p apps/desktop :linux:build :linux:installDist
+
+  windows-desktop-build:
+    if: ${{ vars.RAMIA_PLATFORM_BUILDS_ENABLED == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build Windows desktop client
+        shell: pwsh
+        run: .\gradlew.bat -p apps/desktop :windows:build :windows:installDist
+
+  macos-desktop-build:
+    if: ${{ vars.RAMIA_PLATFORM_BUILDS_ENABLED == 'true' }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build macOS desktop client
+        run: bash ./gradlew -p apps/desktop :macos:build :macos:installDist
