@@ -51,7 +51,7 @@ def test_terminal_is_read_only_and_confined(runtime_env):
     with pytest.raises(ValueError):
         runtime.run_readonly_command(uid,["find",".","-fprint","notes/overwrite.txt"])
     with pytest.raises(ValueError):
-        runtime.run_readonly_command(uid,["cat","notes\\nother.txt"])
+        runtime.run_readonly_command(uid,["cat","notes" + chr(10) + "other.txt"])
 
 
 def test_central_tool_registry_is_strict_and_account_scoped(runtime_env):
