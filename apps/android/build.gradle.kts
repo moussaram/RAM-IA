@@ -1,4 +1,8 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.kapt"); id("org.jetbrains.kotlin.plugin.compose") }
+kotlin {
+    jvmToolchain(17)
+}
+
 android {
     namespace = "com.ramia.app"
     compileSdk = 36
@@ -10,7 +14,6 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    kotlin { jvmToolchain(17) }
 }
 dependencies {
     implementation(project(":shared:ram-core:domain")); implementation(project(":shared:ram-core:agent")); implementation(project(":apps:android:executor")); implementation(project(":shared:api"))
