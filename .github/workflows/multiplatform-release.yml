@@ -121,7 +121,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: [android, windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
@@ -132,7 +132,10 @@ jobs:
       - name: Publish release and installers
         uses: softprops/action-gh-release@v2
         with:
-          name: RAM IA ${{ github.ref_name }}
+          name: RAM IA ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'beta' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'beta' }}
+          target_commitish: main
+          overwrite_files: true
           generate_release_notes: true
           draft: false
           prerelease: true
