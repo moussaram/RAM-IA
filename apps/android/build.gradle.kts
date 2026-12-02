@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
     namespace = "com.ramia.app"
     compileSdk = 36
-    val configuredApiUrl = providers.gradleProperty("ramiaApiBaseUrl").orElse("https://api.ramia.invalid").get()
+    val configuredApiUrl = providers.gradleProperty("ramiaApiBaseUrl").orElse("https://ram-ia.onrender.com").get()
     defaultConfig {
         applicationId = "com.ramia.app"; minSdk = 26; targetSdk = 36; versionCode = 1; versionName = "0.1.0"
         buildConfigField("String", "RAMIA_API_BASE_URL", "\"${configuredApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
