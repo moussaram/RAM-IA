@@ -12,7 +12,7 @@ fun packageWindows(taskName: String, packageType: String) = tasks.register<Exec>
         val jarName = tasks.jar.get().archiveFile.get().asFile.name
         val dest = layout.buildDirectory.dir("distributions").get().asFile
         dest.mkdirs()
-        commandLine("jpackage", "--type", packageType, "--name", "RAM IA", "--app-version", "0.1.0",
+        commandLine("jpackage", "--type", packageType, "--name", "RAM IA", "--app-version", "1.0.0",
             "--input", libDir.absolutePath, "--main-jar", jarName, "--main-class", "com.ramia.desktop.RamDesktopMain",
             "--dest", dest.absolutePath, "--vendor", "RAM IA")
     }
