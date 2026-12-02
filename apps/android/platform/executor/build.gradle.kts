@@ -5,5 +5,6 @@ android {
     defaultConfig { minSdk = 26 }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    kotlin { jvmToolchain(17) }
 }
 dependencies { implementation(project(":shared:ram-core:domain")); implementation("androidx.core:core-ktx:1.13.1") }
