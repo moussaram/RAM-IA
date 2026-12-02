@@ -33,12 +33,14 @@
   async function load() {
     const status = document.getElementById("release-status");
     try {
-      const response = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest", {
+      const response = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/releases?per_page=10", {
         headers: { Accept: "application/vnd.github+json" }
       });
       if (response.status === 404) throw new Error("Aucune Release officielle n'a encore été publiée.");
       if (!response.ok) throw new Error("GitHub n'a pas répondu correctement (HTTP " + response.status + ").");
-      const release = await response.json();
+      const releases = await response.json();
+      const release = Array.isArray(releases) ? releases.find(item => !item.draft) : null;
+      if (!release) throw new Error("Aucune Release officielle n'a encore été publiée.");
       const version = release.tag_name || release.name || "Version publiée";
       for (const platform of Object.keys(assets)) {
         const card = document.querySelector('[data-platform="' + platform + '"]');
