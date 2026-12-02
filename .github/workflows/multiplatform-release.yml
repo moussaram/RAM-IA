@@ -37,7 +37,7 @@ jobs:
           test -d "$ANDROID_SDK_ROOT/platforms/android-36"
           test -d "$ANDROID_SDK_ROOT/build-tools/36.0.0"
       - name: Build Android debug APK
-        run: ./gradlew --no-daemon --stacktrace --refresh-dependencies clean :app:assembleDebug
+        run: bash ./gradlew --no-daemon --stacktrace --refresh-dependencies clean :app:assembleDebug
       - name: Prepare release asset
         run: |
           mkdir -p release-assets
@@ -64,7 +64,8 @@ jobs:
       - name: Build Windows EXE and MSI
         shell: pwsh
         run: |
-          .\\gradlew.bat --no-daemon --stacktrace -p apps/desktop :windows:packageExe :windows:packageMsi
+          choco install gradle --no-progress -y
+          gradle --no-daemon --stacktrace -p apps/desktop :windows:packageExe :windows:packageMsi
       - name: Prepare release assets
         shell: pwsh
         run: |
@@ -91,7 +92,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build macOS DMG
-        run: ./gradlew --no-daemon --stacktrace -p apps/desktop :macos:packageDmg
+        run: bash ./gradlew --no-daemon --stacktrace -p apps/desktop :macos:packageDmg
       - name: Prepare release assets
         run: |
           mkdir -p release-assets
@@ -115,7 +116,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build Linux desktop distribution
-        run: ./gradlew --no-daemon --stacktrace -p apps/desktop :windows:installDist
+        run: bash ./gradlew --no-daemon --stacktrace -p apps/desktop :windows:installDist
       - name: Package Linux x86_64 archive
         run: |
           mkdir -p release-assets
