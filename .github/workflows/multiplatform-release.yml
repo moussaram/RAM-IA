@@ -1,0 +1,137 @@
+name: RAM IA — Builds multiplateformes et Releases
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ramia-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Android debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Prepare release asset
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk release-assets/RAM-IA-Android-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows installers
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install WiX Toolset
+        run: choco install wixtoolset --no-progress -y
+      - name: Build Windows EXE and MSI
+        shell: bash
+        run: |
+          ./gradlew.bat --no-daemon -p apps/desktop :windows:packageExe :windows:packageMsi
+      - name: Prepare release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Get-ChildItem apps/windows/build/distributions -File | ForEach-Object {
+            Copy-Item $_.FullName release-assets/
+          }
+          if (-not (Get-ChildItem release-assets -File)) { throw "No Windows installer was generated." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build macOS DMG
+        run: ./gradlew --no-daemon -p apps/desktop :macos:packageDmg
+      - name: Prepare release assets
+        run: |
+          mkdir -p release-assets
+          find apps/macos/build/distributions -maxdepth 1 -type f -name '*.dmg' -exec cp {} release-assets/ \;
+          test -n "$(find release-assets -type f -name '*.dmg' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux portable archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Linux desktop distribution
+        run: ./gradlew --no-daemon -p apps/desktop :windows:installDist
+      - name: Package Linux x86_64 archive
+        run: |
+          mkdir -p release-assets
+          tar -czf release-assets/RAM-IA-Linux-x86_64.tar.gz -C apps/windows/build/install windows
+          test -s release-assets/RAM-IA-Linux-x86_64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-archive
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish release and installers
+        uses: softprops/action-gh-release@v2
+        with:
+          name: RAM IA ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: true
+          files: release-assets/*
