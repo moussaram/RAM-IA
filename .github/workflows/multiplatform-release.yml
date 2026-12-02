@@ -2,6 +2,7 @@ name: RAM IA — Builds multiplateformes et Releases
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
   workflow_dispatch:
@@ -25,6 +26,8 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK platform 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Build Android debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Prepare release asset
