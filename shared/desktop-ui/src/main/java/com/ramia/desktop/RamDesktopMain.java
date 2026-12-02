@@ -23,7 +23,7 @@ public final class RamDesktopMain {
     private String conversationId="";
     private volatile boolean busy;
 
-    private RamDesktopMain(){String base=System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid");api=new DesktopApi(base);build();}
+    private RamDesktopMain(){String base=System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://ram-ia.onrender.com");api=new DesktopApi(base);build();}
     public static void main(String[] args){SwingUtilities.invokeLater(()->new RamDesktopMain().showLogin());}
     private void build(){
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);frame.setMinimumSize(new Dimension(900,620));frame.setSize(1120,760);frame.setLocationRelativeTo(null);
@@ -37,7 +37,7 @@ public final class RamDesktopMain {
     private void showLogin(){JPanel p=new JPanel(new GridBagLayout());p.setBackground(BG);GridBagConstraints c=new GridBagConstraints();c.gridx=0;c.gridy=0;c.insets=new Insets(7,8,7,8);c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;
         JLabel title=new JLabel("RAM IA",SwingConstants.CENTER);title.setForeground(CYAN);title.setFont(new Font(Font.MONOSPACED,Font.BOLD,30));p.add(title,c);c.gridy++;
         JLabel intro=new JLabel("Connecte-toi pour retrouver ton assistant.",SwingConstants.CENTER);intro.setForeground(GREEN);p.add(intro,c);c.gridy++;
-        JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://api.ramia.invalid"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
+        JTextField base=new JTextField(System.getenv().getOrDefault("RAMIA_API_BASE_URL","https://ram-ia.onrender.com"),32);p.add(labeled("URL HTTPS de l’API",base),c);c.gridy++;
         JTextField email=new JTextField(28);p.add(labeled("Adresse email",email),c);c.gridy++;
         JPasswordField password=new JPasswordField(28);p.add(labeled("Mot de passe",password),c);c.gridy++;
         JTextField name=new JTextField(28),username=new JTextField(28),code=new JTextField(28);JLabel message=new JLabel(" ");message.setForeground(CYAN);
