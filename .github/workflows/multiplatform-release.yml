@@ -25,11 +25,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        continue-on-error: true
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK platform 36
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Build Android debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: bash ./gradlew --no-daemon :app:assembleDebug
       - name: Prepare release asset
         run: |
           mkdir -p release-assets
@@ -55,7 +56,9 @@ jobs:
         run: choco install wixtoolset --no-progress -y
       - name: Build Windows EXE and MSI
         shell: pwsh
-        run: .\gradlew.bat --no-daemon -p apps/desktop :windows:packageExe :windows:packageMsi
+        run: |
+          choco install gradle --no-progress -y
+          gradle --no-daemon -p apps/desktop :windows:packageExe :windows:packageMsi
       - name: Prepare release assets
         shell: pwsh
         run: |
@@ -82,7 +85,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build macOS DMG
-        run: ./gradlew --no-daemon -p apps/desktop :macos:packageDmg
+        run: bash ./gradlew --no-daemon -p apps/desktop :macos:packageDmg
       - name: Prepare release assets
         run: |
           mkdir -p release-assets
@@ -106,7 +109,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build Linux desktop distribution
-        run: ./gradlew --no-daemon -p apps/desktop :windows:installDist
+        run: bash ./gradlew --no-daemon -p apps/desktop :windows:installDist
       - name: Package Linux x86_64 archive
         run: |
           mkdir -p release-assets
