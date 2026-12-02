@@ -41,7 +41,8 @@ jobs:
             echo "Android sdkmanager was not found under $SDK_ROOT/cmdline-tools."
             exit 1
           fi
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0"
       - name: Build Android debug APK
         run: bash ./gradlew --no-daemon :app:assembleDebug
